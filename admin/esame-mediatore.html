@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulazione esame mediatori</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sobria, da aula d'esame camerale: chiara, rigorosa, senza fronzoli.
+   IDEA: la scheda risposte a bolle del concorso (A B C da annerire) diventa l'interfaccia.
+   PICTURE: la griglia della scheda in alto, sempre visibile, che si riempie risposta dopo risposta.
+   COLOUR and TYPE: carta bianca, inchiostro scuro, verde istituzionale; rosso "penna del correttore" solo per gli errori. Inter Tight + Inter.
+   LAYOUT: una colonna calma; domanda grande, tre risposte a tutta larghezza, comandi in basso. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121714);--paper:light-dark(#f4f6f3,#1a211d);--ink:light-dark(#18201b,#e8ede9);--mute:light-dark(#5b665f,#9aa69f);
+--line:light-dark(#d9dfda,#2e3832);--brand:light-dark(#0f5a3a,#5cc495);--brand-ink:light-dark(#ffffff,#0b1a12);
+--ok:light-dark(#127a47,#5cc495);--ok-bg:light-dark(#e3f4ea,#173326);--err:light-dark(#c4122f,#ff6b7d);--err-bg:light-dark(#fde8eb,#3a1a20)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,5vw,44px)}h2{font-size:clamp(22px,3.4vw,30px)}h3{font-size:18px}
+.wrap{max-width:760px;margin:0 auto;padding:clamp(20px,4vw,44px) max(4vw,16px) 64px}
+.top{background:var(--brand);color:var(--brand-ink)}
+.top .wrap{padding-bottom:28px}
+.top p{margin:10px 0 0;opacity:.9}
+.kick{font-size:14px;font-weight:600;opacity:.85;margin-bottom:8px}
+button{font:inherit;cursor:pointer;border-radius:10px;min-height:44px}
+button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.btn{background:var(--brand);color:var(--brand-ink);border:0;padding:12px 22px;font-weight:600}
+.btn[disabled]{opacity:.4;cursor:not-allowed}
+.ghost{background:transparent;color:var(--ink);border:1.5px solid var(--line);padding:11px 18px;font-weight:500}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:18px 20px;margin-top:18px}
+.rules{margin:8px 0 0;padding-left:20px}.rules li{margin:4px 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.stat b{display:block;font:700 26px "Inter Tight",sans-serif}.stat span{font-size:13px;color:var(--mute)}
+/* scheda */
+.sheet{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px;margin:16px 0 6px}
+.cell{border:1.5px solid var(--line);background:var(--bg);border-radius:8px;padding:6px 0;text-align:center;font-size:13px;color:var(--mute);min-height:44px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.cell i{font-style:normal;font-weight:700;font-size:15px;color:var(--ink)}
+.cell.cur{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand) inset}
+.cell.done i{color:var(--brand)}
+.meta{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:18px}
+.q{font:600 clamp(19px,2.6vw,23px)/1.35 "Inter Tight",sans-serif;margin:10px 0 18px}
+.opts{display:grid;gap:10px}
+.opt{display:grid;grid-template-columns:40px minmax(0,1fr);gap:12px;align-items:center;text-align:left;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);padding:12px 14px;font-size:16px;line-height:1.4}
+.opt .b{width:36px;height:36px;border-radius:50%;border:2px solid var(--mute);display:grid;place-items:center;font-weight:700;color:var(--mute)}
+.opt:hover{border-color:var(--brand)}
+.opt.sel{border-color:var(--brand);background:var(--paper)}.opt.sel .b{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.opt.ok{border-color:var(--ok);background:var(--ok-bg)}.opt.ok .b{background:var(--ok);border-color:var(--ok);color:#fff}
+.opt.no{border-color:var(--err);background:var(--err-bg)}.opt.no .b{background:var(--err);border-color:var(--err);color:#fff}
+.opt[disabled]{cursor:default}
+.nav{display:flex;justify-content:space-between;gap:10px;margin-top:22px;flex-wrap:wrap}
+.topic{display:inline-block;font-size:13px;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:2px 10px}
+/* esito */
+.verdict{border-radius:14px;padding:22px;margin-top:18px;color:#fff}
+.verdict.pass{background:var(--ok)}.verdict.fail{background:var(--err)}
+.verdict b{font:700 clamp(26px,4.5vw,36px) "Inter Tight",sans-serif;display:block}
+.scores{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.score{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:14px}
+.score b{display:block;font:700 clamp(28px,5vw,38px) "Inter Tight",sans-serif}
+.score small{color:var(--mute);font-size:13px;display:block}
+.bar{height:8px;background:var(--line);border-radius:9px;margin-top:8px;overflow:hidden}.bar i{display:block;height:100%;background:var(--brand)}
+.score.low .bar i{background:var(--err)}
+.errs{margin-top:10px}
+.err{border-top:1px solid var(--line);padding:14px 0}
+.err p{margin:6px 0}
+.ans{display:block;font-size:15px;padding-left:22px;position:relative}
+.ans::before{position:absolute;left:0;font-weight:700}
+.ans.y{color:var(--err)}.ans.y::before{content:"✗"}
+.ans.c{color:var(--ok)}.ans.c::before{content:"✓"}
+.fb{margin-top:16px;padding:12px 14px;border-radius:10px;font-weight:600}
+.fb.ok{background:var(--ok-bg);color:var(--ok)}.fb.no{background:var(--err-bg);color:var(--err)}
+.hist{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+.hist td,.hist th{padding:7px 4px;border-bottom:1px solid var(--line);text-align:right}
+.hist td:first-child,.hist th:first-child{text-align:left}
+.note{font-size:13px;color:var(--mute);margin-top:28px;line-height:1.5}
+.modal{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
+.modal .card{max-width:420px;margin:0;background:var(--bg)}
+@media(max-width:600px){.sheet{grid-template-columns:repeat(6,minmax(0,1fr))}.scores{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.scores .score:last-child{grid-column:1/-1}.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.fade{animation:f .25s ease}@keyframes f{from{opacity:0;transform:translateY(6px)}}}
+</style>
+</head>
+<body>
+<div style="background:#0b0b0b;padding:10px max(4vw,16px)"><a href="dashboard.html" style="color:#d4af37;text-decoration:none;font:600 14px Inter,sans-serif">← Torna a IMMONOVA</a></div>
+<div id="app"><div class="wrap"><p>Caricamento della banca dati…</p></div></div>
+<script>
+{
+const app=document.getElementById('app');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const L='ABC';
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let B=null,S=null;
+const qid=q=>q[0]+'-'+q[1];
+const topicName=q=>B.topics[q[0]].t;
+const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function pick(pool,n,exclude){
+  const seen=new Set(store.get('seen',[]));
+  const ok=pool.filter(q=>!exclude.has(qid(q)));
+  const fresh=shuffle(ok.filter(q=>!seen.has(qid(q)))),old=shuffle(ok.filter(q=>seen.has(qid(q))));
+  return fresh.concat(old).slice(0,n);
+}
+function markSeen(qs){const s=new Set(store.get('seen',[]));qs.forEach(q=>s.add(qid(q)));store.set('seen',[...s])}
+const N=30,voto=c=>c/3;
+const fmtV=v=>(Math.round(v*10)/10).toString().replace('.',',');
+
+function home(){
+  const h=store.get('hist',[]),seen=store.get('seen',[]).length;
+  const best=h.length?Math.max(...h.map(r=>r.m)):null;
+  const passed=h.filter(r=>r.pass).length;
+  app.innerHTML=`<div class="top"><div class="wrap fade">
+    <div class="kick">Agente di affari in mediazione · prove scritte</div>
+    <h1>Simulazione d'esame</h1>
+    <p>Due prove da 30 domande estratte dalla banca dati ufficiale della Camera di Commercio di Roma, corrette con le soglie della Camera di Commercio di Lecce.</p>
+  </div></div>
+  <div class="wrap fade">
+    <div class="row"><button class="btn" id="go">Inizia una nuova simulazione</button></div>
+    <div class="card"><h3>Come funziona</h3><ul class="rules">
+      <li><b>Prima prova</b> (30 domande): legislazione sulla mediazione, diritto civile, contratti, obbligazioni, società, titoli di credito, tributi.</li>
+      <li><b>Seconda prova</b> (30 domande): catasto, estimo generale, agrario e legale, stima di fabbricati e aree edificabili.</li>
+      <li>Il voto di ogni prova è in decimi: risposte esatte su 30 diviso 3 (21 esatte = 7, 18 esatte = 6). La correzione arriva solo dopo aver consegnato entrambe le prove, come all'esame.</li>
+      <li><b>Ammesso all'orale</b> con media di almeno 7/10 e non meno di 6/10 in ciascuna prova.</li>
+      <li>Dopo la correzione fai il <b>ripasso</b>: 2 domande sullo stesso argomento per ogni errore. Solo dopo il ripasso si sblocca la simulazione successiva.</li>
+    </ul></div>
+    <div class="stats">
+      <div class="card stat" style="margin:0"><b>${h.length}</b><span>simulazioni svolte</span></div>
+      <div class="card stat" style="margin:0"><b>${best===null?'–':fmtV(best)}</b><span>miglior media</span></div>
+      <div class="card stat" style="margin:0"><b>${seen}<small style="font-size:15px;color:var(--mute)">/${B.q.length}</small></b><span>domande già viste</span></div>
+    </div>
+    ${h.length?`<div class="card"><h3>Ultime simulazioni</h3><table class="hist"><tr><th>Data</th><th>1ª</th><th>2ª</th><th>Media</th><th>Esito</th></tr>${h.slice(-8).reverse().map(r=>`<tr><td>${esc(r.d)}</td><td>${r.a}</td><td>${r.b}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td></tr>`).join('')}</table><p style="font-size:13px;color:var(--mute);margin:8px 0 0">${passed} su ${h.length} superate</p></div>`:''}
+    <p class="note">Domande, risposte e soluzioni: banca dati ufficiale dei quiz della CCIAA di Roma (versione del 22/01/2014), tutte le ${B.q.length} domande, con le risposte esatte indicate dal sito della Camera stessa. Le soglie di ammissione all'orale sono quelle del programma d'esame della Camera di Commercio di Lecce.</p>
+  </div>`;
+  document.getElementById('go').onclick=start;
+}
+
+function start(){
+  const p1=B.q.filter(q=>B.topics[q[0]].p===1),p2=B.q.filter(q=>B.topics[q[0]].p===2);
+  const none=new Set();
+  S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],A:[Array(N).fill(null),Array(N).fill(null)],t0:Date.now()};
+  exam();
+}
+
+function exam(){
+  const p=S.phase-1,qs=S.P[p],q=qs[S.i],a=S.A[p];
+  const answered=a.filter(x=>x!==null).length;
+  app.innerHTML=`<div class="wrap fade">
+    <div class="row" style="justify-content:space-between"><h2>${p?'Seconda prova':'Prima prova'}</h2><span class="topic">${p?'Catasto ed estimo':'Legislazione e diritto'}</span></div>
+    <div class="sheet" role="list" aria-label="Scheda risposte">${qs.map((_,k)=>`<button class="cell ${k===S.i?'cur':''} ${a[k]!==null?'done':''}" data-j="${k}" aria-label="Domanda ${k+1}">${k+1}<i>${a[k]===null?'·':L[a[k]]}</i></button>`).join('')}</div>
+    <div class="meta"><span>Domanda ${S.i+1} di ${N} · risposte date ${answered}/${N}</span><span id="clk"></span></div>
+    <p class="q">${esc(q[2])}</p>
+    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${a[S.i]===k?'sel':''}" data-k="${k}"><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+    <div class="nav"><button class="ghost" id="prev" ${S.i===0?'disabled':''}>← Indietro</button>
+      ${S.i<N-1?`<button class="ghost" id="next">Avanti →</button>`:''}
+      <button class="btn" id="end" ${answered<N?'disabled':''}>${p?'Consegna la seconda prova':'Consegna la prima prova'}</button></div>
+    ${answered<N?`<p style="font-size:13px;color:var(--mute);margin-top:10px">Puoi consegnare quando hai risposto a tutte le ${N} domande.</p>`:''}
+  </div>`;
+  app.querySelectorAll('.cell').forEach(b=>b.onclick=()=>{S.i=+b.dataset.j;exam()});
+  app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{a[S.i]=+b.dataset.k;if(a.indexOf(null)!==-1){S.i=nextEmpty(a,S.i)}exam()});
+  document.getElementById('prev').onclick=()=>{S.i--;exam()};
+  const nx=document.getElementById('next');if(nx)nx.onclick=()=>{S.i++;exam()};
+  document.getElementById('end').onclick=()=>confirmBox(p?'Consegnare la seconda prova? Dopo vedrai la correzione completa.':'Consegnare la prima prova? Non potrai più modificarla.',()=>{if(p){finish()}else{S.phase=2;S.i=0;interlude()}});
+  tick();
+}
+function nextEmpty(a,i){for(let k=i+1;k<N;k++)if(a[k]===null)return k;for(let k=0;k<N;k++)if(a[k]===null)return k;return i}
+let clkTimer=null;
+function tick(){clearInterval(clkTimer);const el=()=>document.getElementById('clk');const f=()=>{const e=el();if(!e)return clearInterval(clkTimer);const s=Math.floor((Date.now()-S.t0)/1000);e.textContent='Tempo '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};f();clkTimer=setInterval(f,1000)}
+
+function confirmBox(msg,ok){
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="card"><p style="margin-top:0">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="ghost" id="no">Annulla</button><button class="btn" id="yes">Consegna</button></div></div>`;
+  document.body.appendChild(m);m.querySelector('#no').onclick=()=>m.remove();m.querySelector('#yes').onclick=()=>{m.remove();ok()};m.querySelector('#yes').focus();
+}
+
+function interlude(){
+  app.innerHTML=`<div class="wrap fade"><div class="card"><h2>Prima prova consegnata</h2><p>La correzione arriverà alla fine, insieme alla seconda prova. Ora la seconda prova: catasto ed estimo.</p><button class="btn" id="go">Inizia la seconda prova</button></div></div>`;
+  document.getElementById('go').onclick=()=>{S.t0=Date.now();exam()};
+}
+
+function finish(){
+  clearInterval(clkTimer);
+  const R=S.P.map((qs,p)=>qs.map((q,k)=>({q,a:S.A[p][k],ok:S.A[p][k]===q[4]})));
+  const c=R.map(r=>r.filter(x=>x.ok).length),v=c.map(voto);
+  const m=(v[0]+v[1])/2,pass=m>=7&&v[0]>=6&&v[1]>=6;
+  markSeen(S.P[0].concat(S.P[1]));
+  const h=store.get('hist',[]);h.push({d:new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),a:fmtV(v[0]),b:fmtV(v[1]),m,pass});store.set('hist',h);
+  S.R=R;S.c=c;S.v=v;S.m=m;S.pass=pass;
+  results();
+}
+
+function results(){
+  const {R,c,v,m,pass}=S;const errs=R.flat().filter(x=>!x.ok);
+  const why=pass?'Media e voti di entrambe le prove sono sopra le soglie.':[m<7?`media ${fmtV(m)} sotto 7`:'',v[0]<6?`prima prova ${fmtV(v[0])} sotto 6`:'',v[1]<6?`seconda prova ${fmtV(v[1])} sotto 6`:''].filter(Boolean).join(', ');
+  const sc=(lbl,k)=>`<div class="score ${v[k]<6?'low':''}"><small>${lbl}</small><b>${fmtV(v[k])}</b><small>${c[k]}/${N} esatte · ${N-c[k]} ${N-c[k]===1?'errore':'errori'}</small><div class="bar"><i style="width:${v[k]*10}%"></i></div></div>`;
+  app.innerHTML=`<div class="wrap fade">
+    <h2>Esito della simulazione</h2>
+    <div class="verdict ${pass?'pass':'fail'}"><b>${pass?'Ammesso alla prova orale':'Non ammesso alla prova orale'}</b>${esc(pass?why:'Motivo: '+why+'.')}</div>
+    <div class="scores">${sc('Prima prova',0)}${sc('Seconda prova',1)}<div class="score ${m<7?'low':''}"><small>Media totale</small><b>${fmtV(m)}</b><small>${errs.length} errori su ${2*N} · serve almeno 7</small><div class="bar"><i style="width:${m*10}%"></i></div></div></div>
+    ${errs.length?`<div class="card"><h3>Le domande sbagliate</h3><div class="errs">${R.map((r,p)=>r.map((x,k)=>x.ok?'':`<div class="err"><span class="topic">${p?'2ª':'1ª'} prova · n. ${k+1} · ${esc(topicName(x.q))}</span><p><b>${esc(x.q[2])}</b></p><span class="ans y">La tua risposta: ${L[x.a]}) ${esc(x.q[3][x.a])}</span><span class="ans c">Corretta: ${L[x.q[4]]}) ${esc(x.q[3][x.q[4]])}</span></div>`).join('')).join('')}</div></div>
+    <div class="card"><h3>Ripasso sugli errori</h3><p style="margin:6px 0 14px">${errs.length*2} domande sugli stessi argomenti, con correzione immediata. Completalo per sbloccare la prossima simulazione.</p><div class="row"><button class="btn" id="rf">Inizia il ripasso</button><button class="ghost" id="nx" disabled>Nuova simulazione</button></div></div>`
+    :`<div class="card"><h3>Nessun errore</h3><p>Punteggio pieno: nessun ripasso necessario.</p><div class="row"><button class="btn" id="nx">Nuova simulazione</button><button class="ghost" id="hm">Torna all'inizio</button></div></div>`}
+  </div>`;
+  const rf=document.getElementById('rf');if(rf)rf.onclick=reinforce;
+  const nx=document.getElementById('nx');if(nx&&!nx.disabled)nx.onclick=start;
+  const hm=document.getElementById('hm');if(hm)hm.onclick=home;
+  window.scrollTo(0,0);
+}
+
+function reinforce(){
+  const used=new Set(S.P[0].concat(S.P[1]).map(qid));
+  const list=[];
+  S.R.flat().filter(x=>!x.ok).forEach(x=>{
+    const same=B.q.filter(q=>q[0]===x.q[0]);
+    const got=pick(same,2,used);
+    got.forEach(q=>{used.add(qid(q));list.push({q,from:x.q})});
+  });
+  S.F={list,i:0,a:null,good:0};
+  rq();
+}
+function rq(){
+  const F=S.F,it=F.list[F.i],q=it.q,done=F.a!==null;
+  app.innerHTML=`<div class="wrap fade">
+    <div class="row" style="justify-content:space-between"><h2>Ripasso</h2><span class="topic">${esc(topicName(q))}</span></div>
+    <div class="meta"><span>Domanda ${F.i+1} di ${F.list.length}</span><span>Corrette finora ${F.good}</span></div>
+    <div class="bar"><i style="width:${(F.i+(done?1:0))/F.list.length*100}%"></i></div>
+    <p class="q">${esc(q[2])}</p>
+    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${done&&k===q[4]?'ok':''} ${done&&k===F.a&&k!==q[4]?'no':''}" data-k="${k}" ${done?'disabled':''}><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+    ${done?`<div class="fb ${F.a===q[4]?'ok':'no'}">${F.a===q[4]?'Esatto.':'Sbagliato: la risposta corretta è la '+L[q[4]]+'.'}</div><div class="nav"><span></span><button class="btn" id="nx">${F.i<F.list.length-1?'Domanda successiva →':'Vedi il riepilogo'}</button></div>`:''}
+  </div>`;
+  app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(F.a!==null)return;F.a=+b.dataset.k;if(F.a===q[4])F.good++;markSeen([q]);rq()});
+  const nx=document.getElementById('nx');if(nx){nx.focus();nx.onclick=()=>{if(F.i<F.list.length-1){F.i++;F.a=null;rq()}else rdone()}}
+}
+function rdone(){
+  const F=S.F,n=F.list.length;
+  app.innerHTML=`<div class="wrap fade"><div class="card"><h2>Ripasso completato</h2>
+    <p style="font-size:18px">${F.good} risposte esatte su ${n}.</p>
+    <p>${F.good===n?'Argomenti recuperati: sei pronto per la prossima simulazione.':'Conviene rileggere gli argomenti in cui hai sbagliato anche qui: '+[...new Set(F.list.filter((x,k)=>true).map(x=>topicName(x.q)))].map(esc).join(', ')+'.'}</p>
+    <div class="row"><button class="btn" id="nx">Nuova simulazione</button><button class="ghost" id="hm">Torna all'inizio</button></div></div></div>`;
+  document.getElementById('nx').onclick=start;document.getElementById('hm').onclick=home;
+}
+
+fetch('esame-mediatore-bank.json').then(r=>r.json()).then(d=>{B=d;home()}).catch(()=>{app.innerHTML='<div class="wrap"><p>Impossibile caricare la banca dati delle domande. Ricarica la pagina.</p></div>'});
+}
+</script>
+</body>
+</html>
