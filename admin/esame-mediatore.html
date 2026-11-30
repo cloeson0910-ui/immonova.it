@@ -250,13 +250,28 @@ function results(){
   window.scrollTo(0,0);
 }
 
+/* Ripasso: per ogni errore 1) la STESSA domanda sbagliata, 2) le 2 domande più simili per contenuto
+   (parole chiave in comune con domanda e risposta esatta), cercate nella stessa prova. */
+const STOP=new Set('della delle degli dello dall dalla dalle dagli nella nelle negli nello sulla sulle sugli come anche quale quali quando questo questa sono essere deve devono può possono viene vengono ogni altro altra altri tutte tutti caso casi senza fino solo stesso stessa loro alla alle agli allo perché dopo prima cioè ossia ovvero oppure entro sempre mai parte nonché presso quanto tale tali però inoltre ancora già sola soltanto quello quella quelli'.split(' '));
+const words=t=>{const o=new Set();String(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').split(/[^a-z0-9]+/).forEach(w=>{if(w.length>3&&!STOP.has(w))o.add(w.length>6?w.slice(0,w.length-2):w)});return o};
+const qWords=q=>words(q[2]+' '+q[3][q[4]]);
+let IDF=null;
+function similar(x,n,used){
+  if(!IDF){IDF=new Map();B.q.forEach(q=>qWords(q).forEach(w=>IDF.set(w,(IDF.get(w)||0)+1)));IDF.forEach((v,k)=>IDF.set(k,Math.log(B.q.length/v)))}
+  const wt=set=>{let t=0;set.forEach(w=>t+=(IDF.get(w)||0)**2);return Math.sqrt(t)||1};
+  const base=qWords(x),bn=wt(base),pr=B.topics[x[0]].p,fam=topicName(x).replace(/\s+[IV]+$/,'');
+  return B.q.filter(q=>!used.has(qid(q))&&B.topics[q[0]].p===pr&&q[2]!==x[2]).map(q=>{
+    const w=qWords(q);let c=0;base.forEach(t=>{if(w.has(t))c+=(IDF.get(t)||0)**2});
+    const sameFam=topicName(q).replace(/\s+[IV]+$/,'')===fam;
+    return {q,sc:c/(bn*wt(w))+(sameFam?0.05:0)};
+  }).filter(o=>o.sc>0.1).sort((a,b)=>b.sc-a.sc).slice(0,n).map(o=>o.q);
+}
 function reinforce(){
   const used=new Set(S.P[0].concat(S.P[1]).map(qid));
   const list=[];
   S.R.flat().filter(x=>!x.ok).forEach(x=>{
-    const same=B.q.filter(q=>q[0]===x.q[0]);
-    const got=pick(same,2,used);
-    got.forEach(q=>{used.add(qid(q));list.push({q,from:x.q})});
+    list.push({q:x.q,from:x.q,again:true,yours:x.a});
+    similar(x.q,2,used).forEach(q=>{used.add(qid(q));list.push({q,from:x.q})});
   });
   S.F={list,i:0,a:null,good:0,g:[]};
   rq();
@@ -265,6 +280,7 @@ function rq(){
   const F=S.F,it=F.list[F.i],q=it.q,done=F.a!==null;
   app.innerHTML=`<div class="wrap fade">
     <div class="row" style="justify-content:space-between"><h2>Ripasso</h2><span class="topic">${esc(topicName(q))}</span></div>
+    <div class="fb ${it.again?'no':'ok'}" style="font-weight:500;margin-top:12px">${it.again?`↺ <b>Questa l'avevi sbagliata</b> nella simulazione (avevi risposto ${L[it.yours]}). Riprova.`:`Domanda collegata a quella che avevi sbagliato: «${esc(it.from[2].length>110?it.from[2].slice(0,110)+'…':it.from[2])}»`}</div>
     <div class="meta"><span>Domanda ${F.i+1} di ${F.list.length}</span><span>Corrette finora ${F.good}</span></div>
     <div class="bar"><i style="width:${(F.i+(done?1:0))/F.list.length*100}%"></i></div>
     <p class="q">${esc(q[2])}</p>
