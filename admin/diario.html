@@ -334,7 +334,9 @@ async function init(){
   document.querySelectorAll("#f_status button").forEach(b => b.onclick = () => setFStatus(b.dataset.v));
   document.querySelectorAll("#f_pri button").forEach(b => b.onclick = () => setFPri(b.dataset.v));
   $("addExt").onclick = () => { people.push({ kind:"esterno", name:"", role:"Segnalatore", phone:"", email:"", waiting:false }); renderPeople(true); };
-  $("addCollab").onchange = () => { const c = collabs.find(x => x.id === $("addCollab").value); $("addCollab").value = "";
+  $("addCollab").onchange = () => { const v = $("addCollab").value; $("addCollab").value = "";
+    if(v === "__me"){ if(!people.some(p => p.id === user.id)){ people.push({ kind:"collab", id:user.id, self:true, name:"IO", role:"Io", phone:"", email:user.email || "", waiting:false }); renderPeople(); } return; }
+    const c = collabs.find(x => x.id === v);
     if(c && !people.some(p => p.id === c.id)){ people.push({ kind:"collab", id:c.id, name:c.full_name, role:"Collaboratore", phone:c.phone || "", email:c.email || "", waiting:false }); renderPeople(); } };
   loadCollabs();
   $("f_rem").onchange = () => { $("remCustomBox").classList.toggle("hidden", $("f_rem").value !== "custom"); };
@@ -596,7 +598,10 @@ function peopleLine(r, txt){
   return '<div class="m">' + (r.mode ? "📍 " + esc(r.mode) + (ps.length ? " · " : "") : "") + (ps.length ? "👥 " : "") + ps.map((p, pi) => {
     const tel = (p.phone || "").replace(/[^0-9+]/g, ""), wa = tel.replace(/^\+/, "").replace(/^(?!39)(3\d{8,9})$/, "39$1");
     const ask = "Ciao " + (p.name || "") + ", ti scrivo per un aggiornamento su: " + r.title;
-    const dlTxt = p.deadline && r.status !== "chiusa" ? (p.replied_at ? " ✅" : p.sollecitato_at ? " 📨 sollecitato" : " ⏳ entro " + fmtDT(p.deadline)) : "";
+    const me = isMe(p);
+    const dlTxt = p.deadline && r.status !== "chiusa" ? (p.replied_at ? " ✅" : p.sollecitato_at ? (me ? " 🔔 scaduto" : " 📨 sollecitato") : " ⏳ entro " + fmtDT(p.deadline)) : "";
+    if(me) return '<span class="ptag' + (p.waiting && !p.replied_at && r.status !== "chiusa" ? " w" : "") + '">👤 <b>IO</b>' + (p.ask ? " · " + esc(p.ask) : "") + dlTxt +
+      (r.status !== "chiusa" && !p.replied_at ? ' <button type="button" class="pq" onclick="markReply(\'' + r.id + '\',' + pi + ',false)">✓ Fatto</button>' : "") + '</span>';
     const parz = (p.partials || []).length ? ' · ◐ ' + esc((p.partials[p.partials.length - 1] || {}).text || "") : "";
     const rev = p.review && p.last_reply && r.status !== "chiusa"
       ? '<span class="rvw">💬 Ha risposto su WhatsApp il ' + fmtDT(p.last_reply.at) + ': «' + esc(p.last_reply.text) + '» — com\'è questa risposta? ' +
@@ -612,7 +617,7 @@ function peopleLine(r, txt){
 async function loadCollabs(){
   const r = await client.rpc("immonova_diary_collaborators");
   collabs = r.data || [];
-  $("addCollab").innerHTML = '<option value="">+ Collaboratore…</option>' + collabs.map(c => '<option value="' + c.id + '">' + esc(c.full_name) + (c.professional_role ? " — " + esc(c.professional_role) : "") + '</option>').join("");
+  $("addCollab").innerHTML = '<option value="">+ Collaboratore…</option><option value="__me">👤 IO (assegna a me)</option>' + collabs.filter(c => !user || c.id !== user.id).map(c => '<option value="' + c.id + '">' + esc(c.full_name) + (c.professional_role ? " — " + esc(c.professional_role) : "") + '</option>').join("");
   fillKnown();
 }
 function fillKnown(){
@@ -626,7 +631,14 @@ function knownExt(name){
   return null;
 }
 function toLocal(iso){ if(!iso) return ""; const d = new Date(iso), z = n => String(n).padStart(2, "0"); return d.getFullYear() + "-" + z(d.getMonth() + 1) + "-" + z(d.getDate()) + "T" + z(d.getHours()) + ":" + z(d.getMinutes()); }
+function isMe(p){ return p && p.kind === "collab" && (p.self || (user && p.id === user.id)); }
 function dlState(p){
+  if(isMe(p)){
+    if(!p.deadline) return "Nessuna scadenza: nessun promemoria automatico.";
+    if(p.replied_at) return "✅ Fatto il " + fmtDT(p.replied_at);
+    if(p.sollecitato_at) return "🔔 Promemoria inviato il " + fmtDT(p.sollecitato_at) + " — ancora da fare";
+    return "Se non è fatto entro il " + fmtDT(p.deadline) + " ricevi una notifica (push + campanella).";
+  }
   if(!p.deadline) return "Nessuna scadenza: nessun sollecito automatico.";
   if(p.review && p.last_reply) return "💬 Ha risposto su WhatsApp il " + fmtDT(p.last_reply.at) + ": «" + esc(p.last_reply.text) + "» — da classificare: definitiva (dall'elenco) o ◐ Risposta parziale qui sotto.";
   if(p.replied_at) return "✅ Ha risposto il " + fmtDT(p.replied_at) + (p.last_reply ? ": «" + esc(p.last_reply.text) + "»" : "");
@@ -637,10 +649,10 @@ function dlState(p){
 }
 function renderPeople(focusLast){
   $("pplRows").innerHTML = people.length ? people.map((p, i) => p.kind === "collab"
-    ? '<div class="prow"><div class="nm"><b>' + esc(p.name) + '</b> <span class="sub">collaboratore</span></div><div class="sub">' + esc(p.phone || "") + '</div><div class="sub">' + esc(p.email || "") + '</div>' +
-      '<button class="x" type="button" data-del="' + i + '">×</button>' + '<div class="dl"><label>⏳ Deve rispondere entro</label><input type="datetime-local" data-i="' + i + '" data-f="deadline" value="' + toLocal(p.deadline) + '">' +
-      '<label>Cosa deve mandarti / risponderti</label><input placeholder="Es. visura catastale aggiornata" data-i="' + i + '" data-f="ask" value="' + esc(p.ask || "") + '">' +
-      '<div class="sub" style="grid-column:1/-1;margin:0">' + dlState(p) + '</div>' + waBtn(p, i) + partialHtml(p, i) + '</div>' + '</div>'
+    ? '<div class="prow"><div class="nm"><b>' + esc(p.name) + '</b> <span class="sub">' + (isMe(p) ? "tocca a me" : "collaboratore") + '</span></div><div class="sub">' + esc(p.phone || "") + '</div><div class="sub">' + esc(p.email || "") + '</div>' +
+      '<button class="x" type="button" data-del="' + i + '">×</button>' + '<div class="dl"><label>⏳ ' + (isMe(p) ? "Da fare entro" : "Deve rispondere entro") + '</label><input type="datetime-local" data-i="' + i + '" data-f="deadline" value="' + toLocal(p.deadline) + '">' +
+      '<label>' + (isMe(p) ? "Cosa devo fare" : "Cosa deve mandarti / risponderti") + '</label><input placeholder="' + (isMe(p) ? "Es. chiamare il notaio" : "Es. visura catastale aggiornata") + '" data-i="' + i + '" data-f="ask" value="' + esc(p.ask || "") + '">' +
+      '<div class="sub" style="grid-column:1/-1;margin:0">' + dlState(p) + '</div>' + waBtn(p, i) + (isMe(p) ? "" : partialHtml(p, i)) + '</div>' + '</div>'
     : '<div class="prow"><input class="nm" list="knownNames" placeholder="Nome e cognome" value="' + esc(p.name) + '" data-i="' + i + '" data-f="name">' +
       '<select data-i="' + i + '" data-f="role">' + ROLES.map(r => '<option' + (r === p.role ? " selected" : "") + '>' + r + '</option>').join("") + '</select>' +
       '<input placeholder="Telefono" type="tel" value="' + esc(p.phone) + '" data-i="' + i + '" data-f="phone">' +
@@ -667,6 +679,7 @@ function renderPeople(focusLast){
 /* ---- Avvisa su WhatsApp: la persona riceve dal numero IMMONOVA l'avviso della nuova attività,
    cosa le chiedi ed entro quando; risponde direttamente lì e la risposta torna in questa attività. ---- */
 function waBtn(p, i){
+  if(isMe(p)) return "";
   if(!p.phone && p.kind !== "collab") return "";
   return '<div style="grid-column:1/-1;margin:4px 0 0"><button type="button" class="btn sm" data-wa="' + i + '">📲 ' +
     (p.notified_at ? "Avvisato il " + fmtDT(p.notified_at) + " · Invia di nuovo" : "Avvisa su WhatsApp") + '</button></div>';
@@ -703,7 +716,7 @@ async function markReply(id, pi, close){
   const r = (typeof rows !== "undefined" ? rows : []).find(x => x.id === id) || all.find(x => x.id === id); if(!r) return;
   const ps = (Array.isArray(r.people) ? r.people : []).map((p, k) => k === pi ? Object.assign({}, p, { review:false, waiting:false, replied_at:p.replied_at || new Date().toISOString() }) : p);
   const p = ps[pi];
-  const line = "[" + fmtDT(new Date().toISOString()) + "] Risposta definitiva di " + (p.name || "") + (p.last_reply ? ": " + p.last_reply.text : "");
+  const line = "[" + fmtDT(new Date().toISOString()) + "] " + (isMe(p) ? "Fatto da me" : "Risposta definitiva di " + (p.name || "")) + (p.last_reply ? ": " + p.last_reply.text : "");
   const full = await client.from("immonova_diary").select("notes").eq("id", id).maybeSingle();
   const notes = ((full.data && full.data.notes) ? full.data.notes.trim() + "\n" : "") + line;
   const upd = { people:ps, notes };
