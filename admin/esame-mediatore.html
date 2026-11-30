@@ -3,7 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Simulazione esame mediatori</title>
+<title>Simulatore esame agenti immobiliari | IMMONOVA</title>
+<meta name="description" content="Simulatore gratuito dell'esame per agenti immobiliari (agenti di affari in mediazione) offerto da IMMONOVA Off Market Consulting.">
+<meta property="og:title" content="Simulatore esame agenti immobiliari — offerto da IMMONOVA">
+<meta property="og:image" content="https://immonova-consulting.it/immonova-logo-share-1200x630.png">
+<link rel="icon" href="../favicon.ico">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
@@ -78,14 +82,31 @@ button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .hist td:first-child,.hist th:first-child{text-align:left}
 .note{font-size:13px;color:var(--mute);margin-top:28px;line-height:1.5}
 .modal{position:fixed;inset:0;background:rgb(0 0 0/.45);display:grid;place-items:center;padding:16px;z-index:9}
-.modal .card{max-width:420px;margin:0;background:var(--bg)}
+.modal .card{max-width:520px;margin:0;background:var(--bg);max-height:85vh;overflow:auto}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin:-4px 0 14px}
+.tool{background:var(--paper);color:var(--ink);border:1.5px solid var(--line);padding:8px 14px;font-weight:600;font-size:14px;min-height:40px}
+.tool[disabled]{opacity:.45;cursor:not-allowed}
+.opt.gone{opacity:.35;text-decoration:line-through;pointer-events:none}
+.login{max-width:420px;margin:40px auto;padding:0 16px}
+.login input{width:100%;font:inherit;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin:6px 0 12px}
+.lerr{color:var(--err);font-weight:600;min-height:22px}
 @media(max-width:600px){.sheet{grid-template-columns:repeat(6,minmax(0,1fr))}.scores{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.scores .score:last-child{grid-column:1/-1}.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.fade{animation:f .25s ease}@keyframes f{from{opacity:0;transform:translateY(6px)}}}
 </style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
 <body>
-<div style="background:#0b0b0b;padding:10px max(4vw,16px)"><a href="dashboard.html" style="color:#d4af37;text-decoration:none;font:600 14px Inter,sans-serif">← Torna a IMMONOVA</a></div>
+<header style="background:#0b0b0b;padding:12px max(4vw,16px);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+<a href="https://immonova-consulting.it/" aria-label="IMMONOVA" style="text-decoration:none"><span style="font:700 22px/1 'Inter Tight',Inter,sans-serif;letter-spacing:.28em;color:#d4af37">IMMONOVA</span></a>
+<a href="https://immonova-consulting.it/opportunities.html" style="color:#0b0b0b;background:#d4af37;text-decoration:none;font:600 14px Inter,sans-serif;padding:9px 14px;border-radius:8px">Scopri gli immobili off-market</a>
+</header>
+<div id="strip" style="background:#16130b;color:#e9d9a8;text-align:center;font:500 13px Inter,sans-serif;padding:7px 16px">Simulatore gratuito offerto da <b>IMMONOVA Off Market Consulting</b></div>
 <div id="app"><div class="wrap"><p>Caricamento della banca dati…</p></div></div>
+<footer style="background:#0b0b0b;color:#cfc6ad;padding:28px max(4vw,16px);text-align:center;font:14px/1.6 Inter,sans-serif">
+<p style="margin:0 0 6px;color:#fff;font-weight:600">Superato l'esame? Lavora con IMMONOVA.</p>
+<p style="margin:0 0 14px">Immobili di pregio e opportunità off-market riservate a investitori e professionisti.</p>
+<a href="https://immonova-consulting.it/" style="color:#0b0b0b;background:#d4af37;text-decoration:none;font-weight:600;padding:10px 18px;border-radius:8px;display:inline-block">Vai su immonova-consulting.it</a>
+</footer>
 <script>
 {
 const app=document.getElementById('app');
@@ -101,6 +122,24 @@ function pick(pool,n,exclude){
   const ok=pool.filter(q=>!exclude.has(qid(q)));
   const fresh=shuffle(ok.filter(q=>!seen.has(qid(q)))),old=shuffle(ok.filter(q=>seen.has(qid(q))));
   return fresh.concat(old).slice(0,n);
+}
+const sb=window.supabase.createClient("https://bpzzmitmbavcmcasswbu.supabase.co","sb_publishable_YySRrYs6VqiGLmP9958PjA_dUM6MDU8");
+/* Aiuto: elimina una risposta sbagliata ancora visibile */
+function helpOut(q,gone){const w=[0,1,2].filter(k=>k!==q[4]&&!gone.includes(k));if(!w.length)return null;return w[Math.floor(Math.random()*w.length)]}
+const toolsHtml=(canHelp)=>`<div class="tools"><button class="tool" id="help" ${canHelp?'':'disabled'} title="Elimina una risposta sbagliata">🛟 Aiuto</button><button class="tool" id="norma" title="Spiegazione e norma di riferimento">§ Norma</button></div>`;
+async function showNorma(q){
+  const m=document.createElement('div');m.className='modal';
+  m.innerHTML=`<div class="card"><h3>§ Norma</h3><p style="color:var(--mute)">Carico la spiegazione…</p><div class="row" style="justify-content:flex-end"><button class="ghost" id="cl">Chiudi</button></div></div>`;
+  document.body.appendChild(m);const close=()=>m.remove();m.querySelector('#cl').onclick=close;m.onclick=e=>{if(e.target===m)close()};
+  let html;
+  try{
+    const {data,error}=await sb.functions.invoke('immonova-exam-norma',{body:{qid:qid(q)}});
+    if(error||!data||!data.ok)throw new Error((data&&data.error)||'non disponibile');
+    html=`<p style="margin:0 0 6px"><span class="topic">${esc(topicName(q))}</span></p><p><b>${esc(q[2])}</b></p><p style="color:var(--ok);font-weight:600">Risposta esatta: ${L[q[4]]}) ${esc(q[3][q[4]])}</p>${data.norma?`<p><b>Riferimento:</b> ${esc(data.norma)}</p>`:''}<p>${esc(data.spiegazione)}</p><p style="font-size:12px;color:var(--mute)">Spiegazione generata automaticamente a scopo di studio: la risposta esatta è quella ufficiale della banca dati.</p>`;
+  }catch(e){html=`<p class="lerr">Spiegazione non disponibile: ${esc(e.message)}</p>`}
+  if(!m.isConnected)return;
+  m.querySelector('.card').innerHTML=`<h3>§ Norma</h3>${html}<div class="row" style="justify-content:flex-end"><button class="btn" id="cl">Chiudi</button></div>`;
+  m.querySelector('#cl').onclick=close;
 }
 function markSeen(qs){const s=new Set(store.get('seen',[]));qs.forEach(q=>s.add(qid(q)));store.set('seen',[...s])}
 const N=30,voto=c=>c/3;
@@ -138,19 +177,20 @@ function home(){
 function start(){
   const p1=B.q.filter(q=>B.topics[q[0]].p===1),p2=B.q.filter(q=>B.topics[q[0]].p===2);
   const none=new Set();
-  S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],A:[Array(N).fill(null),Array(N).fill(null)],t0:Date.now()};
+  S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],A:[Array(N).fill(null),Array(N).fill(null)],G:[[...Array(N)].map(()=>[]),[...Array(N)].map(()=>[])],aiuti:0,norme:0,t0:Date.now()};
   exam();
 }
 
 function exam(){
-  const p=S.phase-1,qs=S.P[p],q=qs[S.i],a=S.A[p];
+  const p=S.phase-1,qs=S.P[p],q=qs[S.i],a=S.A[p],g=S.G[p][S.i];
   const answered=a.filter(x=>x!==null).length;
   app.innerHTML=`<div class="wrap fade">
     <div class="row" style="justify-content:space-between"><h2>${p?'Seconda prova':'Prima prova'}</h2><span class="topic">${p?'Catasto ed estimo':'Legislazione e diritto'}</span></div>
     <div class="sheet" role="list" aria-label="Scheda risposte">${qs.map((_,k)=>`<button class="cell ${k===S.i?'cur':''} ${a[k]!==null?'done':''}" data-j="${k}" aria-label="Domanda ${k+1}">${k+1}<i>${a[k]===null?'·':L[a[k]]}</i></button>`).join('')}</div>
     <div class="meta"><span>Domanda ${S.i+1} di ${N} · risposte date ${answered}/${N}</span><span id="clk"></span></div>
     <p class="q">${esc(q[2])}</p>
-    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${a[S.i]===k?'sel':''}" data-k="${k}"><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+    ${toolsHtml(helpOut(q,g)!==null)}
+    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${a[S.i]===k?'sel':''} ${g.includes(k)?'gone':''}" data-k="${k}"><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
     <div class="nav"><button class="ghost" id="prev" ${S.i===0?'disabled':''}>← Indietro</button>
       ${S.i<N-1?`<button class="ghost" id="next">Avanti →</button>`:''}
       <button class="btn" id="end" ${answered<N?'disabled':''}>${p?'Consegna la seconda prova':'Consegna la prima prova'}</button></div>
@@ -158,6 +198,8 @@ function exam(){
   </div>`;
   app.querySelectorAll('.cell').forEach(b=>b.onclick=()=>{S.i=+b.dataset.j;exam()});
   app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{a[S.i]=+b.dataset.k;if(a.indexOf(null)!==-1){S.i=nextEmpty(a,S.i)}exam()});
+  document.getElementById('help').onclick=()=>{const k=helpOut(q,g);if(k===null)return;g.push(k);S.aiuti++;if(a[S.i]===k)a[S.i]=null;exam()};
+  document.getElementById('norma').onclick=()=>{S.norme++;showNorma(q)};
   document.getElementById('prev').onclick=()=>{S.i--;exam()};
   const nx=document.getElementById('next');if(nx)nx.onclick=()=>{S.i++;exam()};
   document.getElementById('end').onclick=()=>confirmBox(p?'Consegnare la seconda prova? Dopo vedrai la correzione completa.':'Consegnare la prima prova? Non potrai più modificarla.',()=>{if(p){finish()}else{S.phase=2;S.i=0;interlude()}});
@@ -194,13 +236,14 @@ function results(){
   const why=pass?'Media e voti di entrambe le prove sono sopra le soglie.':[m<7?`media ${fmtV(m)} sotto 7`:'',v[0]<6?`prima prova ${fmtV(v[0])} sotto 6`:'',v[1]<6?`seconda prova ${fmtV(v[1])} sotto 6`:''].filter(Boolean).join(', ');
   const sc=(lbl,k)=>`<div class="score ${v[k]<6?'low':''}"><small>${lbl}</small><b>${fmtV(v[k])}</b><small>${c[k]}/${N} esatte · ${N-c[k]} ${N-c[k]===1?'errore':'errori'}</small><div class="bar"><i style="width:${v[k]*10}%"></i></div></div>`;
   app.innerHTML=`<div class="wrap fade">
-    <h2>Esito della simulazione</h2>
+    <h2>Esito della simulazione</h2>${S.aiuti||S.norme?`<p style="color:var(--mute);margin:6px 0 0">Aiuti usati: ${S.aiuti} · Norme consultate: ${S.norme} (all'esame vero non ci sono)</p>`:''}
     <div class="verdict ${pass?'pass':'fail'}"><b>${pass?'Ammesso alla prova orale':'Non ammesso alla prova orale'}</b>${esc(pass?why:'Motivo: '+why+'.')}</div>
     <div class="scores">${sc('Prima prova',0)}${sc('Seconda prova',1)}<div class="score ${m<7?'low':''}"><small>Media totale</small><b>${fmtV(m)}</b><small>${errs.length} errori su ${2*N} · serve almeno 7</small><div class="bar"><i style="width:${m*10}%"></i></div></div></div>
-    ${errs.length?`<div class="card"><h3>Le domande sbagliate</h3><div class="errs">${R.map((r,p)=>r.map((x,k)=>x.ok?'':`<div class="err"><span class="topic">${p?'2ª':'1ª'} prova · n. ${k+1} · ${esc(topicName(x.q))}</span><p><b>${esc(x.q[2])}</b></p><span class="ans y">La tua risposta: ${L[x.a]}) ${esc(x.q[3][x.a])}</span><span class="ans c">Corretta: ${L[x.q[4]]}) ${esc(x.q[3][x.q[4]])}</span></div>`).join('')).join('')}</div></div>
+    ${errs.length?`<div class="card"><h3>Le domande sbagliate</h3><div class="errs">${R.map((r,p)=>r.map((x,k)=>x.ok?'':`<div class="err"><span class="topic">${p?'2ª':'1ª'} prova · n. ${k+1} · ${esc(topicName(x.q))}</span><p><b>${esc(x.q[2])}</b></p><span class="ans y">La tua risposta: ${L[x.a]}) ${esc(x.q[3][x.a])}</span><span class="ans c">Corretta: ${L[x.q[4]]}) ${esc(x.q[3][x.q[4]])}</span><button class="tool" style="margin-top:8px" data-n="${p}-${k}">§ Norma</button></div>`).join('')).join('')}</div></div>
     <div class="card"><h3>Ripasso sugli errori</h3><p style="margin:6px 0 14px">${errs.length*2} domande sugli stessi argomenti, con correzione immediata. Completalo per sbloccare la prossima simulazione.</p><div class="row"><button class="btn" id="rf">Inizia il ripasso</button><button class="ghost" id="nx" disabled>Nuova simulazione</button></div></div>`
     :`<div class="card"><h3>Nessun errore</h3><p>Punteggio pieno: nessun ripasso necessario.</p><div class="row"><button class="btn" id="nx">Nuova simulazione</button><button class="ghost" id="hm">Torna all'inizio</button></div></div>`}
   </div>`;
+  app.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{const [p,k]=b.dataset.n.split('-').map(Number);showNorma(S.R[p][k].q)});
   const rf=document.getElementById('rf');if(rf)rf.onclick=reinforce;
   const nx=document.getElementById('nx');if(nx&&!nx.disabled)nx.onclick=start;
   const hm=document.getElementById('hm');if(hm)hm.onclick=home;
@@ -215,7 +258,7 @@ function reinforce(){
     const got=pick(same,2,used);
     got.forEach(q=>{used.add(qid(q));list.push({q,from:x.q})});
   });
-  S.F={list,i:0,a:null,good:0};
+  S.F={list,i:0,a:null,good:0,g:[]};
   rq();
 }
 function rq(){
@@ -225,11 +268,15 @@ function rq(){
     <div class="meta"><span>Domanda ${F.i+1} di ${F.list.length}</span><span>Corrette finora ${F.good}</span></div>
     <div class="bar"><i style="width:${(F.i+(done?1:0))/F.list.length*100}%"></i></div>
     <p class="q">${esc(q[2])}</p>
-    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${done&&k===q[4]?'ok':''} ${done&&k===F.a&&k!==q[4]?'no':''}" data-k="${k}" ${done?'disabled':''}><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
-    ${done?`<div class="fb ${F.a===q[4]?'ok':'no'}">${F.a===q[4]?'Esatto.':'Sbagliato: la risposta corretta è la '+L[q[4]]+'.'}</div><div class="nav"><span></span><button class="btn" id="nx">${F.i<F.list.length-1?'Domanda successiva →':'Vedi il riepilogo'}</button></div>`:''}
+    ${toolsHtml(!done&&helpOut(q,F.g)!==null)}
+    <div class="opts">${q[3].map((o,k)=>`<button class="opt ${!done&&F.g.includes(k)?'gone':''} ${done&&k===q[4]?'ok':''} ${done&&k===F.a&&k!==q[4]?'no':''}" data-k="${k}" ${done?'disabled':''}><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
+    ${done?`<div class="fb ${F.a===q[4]?'ok':'no'}">${F.a===q[4]?'Esatto.':'Sbagliato: la risposta corretta è la '+L[q[4]]+'.'}${F.a===q[4]?'':` <button class="tool" id="norma2" style="margin-left:8px">§ Perché? Leggi la norma</button>`}</div><div class="nav"><span></span><button class="btn" id="nx">${F.i<F.list.length-1?'Domanda successiva →':'Vedi il riepilogo'}</button></div>`:''}
   </div>`;
   app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(F.a!==null)return;F.a=+b.dataset.k;if(F.a===q[4])F.good++;markSeen([q]);rq()});
-  const nx=document.getElementById('nx');if(nx){nx.focus();nx.onclick=()=>{if(F.i<F.list.length-1){F.i++;F.a=null;rq()}else rdone()}}
+  document.getElementById('help').onclick=()=>{const k=helpOut(q,F.g);if(k!==null){F.g.push(k);rq()}};
+  document.getElementById('norma').onclick=()=>showNorma(q);
+  const n2=document.getElementById('norma2');if(n2)n2.onclick=()=>showNorma(q);
+  const nx=document.getElementById('nx');if(nx){nx.focus();nx.onclick=()=>{if(F.i<F.list.length-1){F.i++;F.a=null;F.g=[];rq()}else rdone()}}
 }
 function rdone(){
   const F=S.F,n=F.list.length;
@@ -240,7 +287,25 @@ function rdone(){
   document.getElementById('nx').onclick=start;document.getElementById('hm').onclick=home;
 }
 
-fetch('esame-mediatore-bank.json').then(r=>r.json()).then(d=>{B=d;home()}).catch(()=>{app.innerHTML='<div class="wrap"><p>Impossibile caricare la banca dati delle domande. Ricarica la pagina.</p></div>'});
+function loginView(msg){
+  app.innerHTML=`<div class="login fade"><div class="card"><h2>Accedi al simulatore</h2><p style="color:var(--mute)">Inserisci le credenziali che ti ha dato IMMONOVA.</p>
+  <form id="lf"><label>Email</label><input id="le" type="email" autocomplete="username" required><label>Password</label><input id="lp" type="password" autocomplete="current-password" required>
+  <div class="lerr" id="lx">${esc(msg||'')}</div><button class="btn" style="width:100%">Entra</button></form></div></div>`;
+  document.getElementById('lf').onsubmit=async e=>{e.preventDefault();const x=document.getElementById('lx');x.textContent='Accesso in corso…';
+    const {error}=await sb.auth.signInWithPassword({email:document.getElementById('le').value.trim(),password:document.getElementById('lp').value});
+    if(error){x.textContent='Email o password non corrette.';return}gate()};
+}
+function logoutBtn(){if(document.getElementById('lo'))return;const b=document.createElement('button');b.id='lo';b.className='ghost';b.textContent='Esci';b.style.cssText='min-height:28px;padding:2px 10px;margin-left:10px;color:#e9d9a8;border-color:#5a4c25;font-size:12px';b.onclick=async()=>{await sb.auth.signOut();b.remove();loginView()};document.getElementById('strip').appendChild(b)}
+async function gate(){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)return loginView();
+  const ok=await sb.rpc('immonova_exam_allowed');
+  if(ok.error||ok.data!==true){await sb.auth.signOut();return loginView('Questo account non è abilitato al simulatore.')}
+  logoutBtn();
+  if(B)return home();
+  fetch('esame-mediatore-bank.json').then(r=>r.json()).then(d=>{B=d;home()}).catch(()=>{app.innerHTML='<div class="wrap"><p>Impossibile caricare la banca dati delle domande. Ricarica la pagina.</p></div>'});
+}
+gate();
 }
 </script>
 </body>
