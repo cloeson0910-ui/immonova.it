@@ -42,6 +42,11 @@ h3{margin:22px 0 8px;font-size:15px;letter-spacing:.08em;text-transform:uppercas
 .hist-item{border-top:1px solid var(--line);padding:10px 0;cursor:pointer}
 .hist-item:first-child{border-top:0}
 .hist-item small{color:var(--mute)}
+.flag{display:inline-block;background:var(--redbg);color:var(--red);border-radius:999px;font-size:12px;font-weight:600;padding:1px 9px;margin-left:6px}
+.changed{background:var(--redbg);border:1px solid #e9b7b0;color:var(--red);border-radius:10px;padding:12px 14px;margin:0 0 16px}
+.norma.mod{border-color:#e9b7b0;background:#fff8f7}
+.nov{border-top:1px solid var(--line);padding:10px 0}.nov:first-child{border-top:0}
+.nov p{margin:3px 0;font-size:15px}
 @media print{header,.ask,.histcard,.noprint{display:none!important}body{background:#fff}.card{border:0}}
 </style>
 </head>
@@ -57,6 +62,8 @@ h3{margin:22px 0 8px;font-size:15px;letter-spacing:.08em;text-transform:uppercas
     <div class="row"><button class="btn" id="go">Chiedi</button><span style="font-size:13px;color:var(--mute)">La ricerca delle norme richiede 20-60 secondi.</span></div>
     <div id="st"></div>
   </div>
+
+  <div class="card" id="upd"><h3 style="margin-top:0">Aggiornamento norme</h3><div id="updBody"><p class="sub" style="margin:0">Caricamento…</p></div></div>
 
   <div id="out"></div>
 
@@ -80,11 +87,15 @@ $("ex").innerHTML = EX.map((t, i) => '<button class="chip" data-i="' + i + '">' 
 $("ex").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("q").value = EX[+b.dataset.i]; $("q").focus(); });
 
 function render(d, domanda, when){
-  const norme = (d.norme || []).map(n => '<div class="norma"><b>' + esc(n.riferimento) + '</b>' +
-    (n.cosa_dice ? '<p>' + esc(n.cosa_dice) + '</p>' : "") + (n.come_si_applica ? '<p style="color:var(--mute)">Nel tuo caso: ' + esc(n.come_si_applica) + '</p>' : "") + '</div>').join("");
+  const ch = changedFor(d.norme, when);
+  const chSet = new Set(ch.map(m => m.riferimento));
+  const norme = (d.norme || []).map(n => { const m = MON.get(String(n.riferimento || "").replace(/\s+/g, " ").trim()); const isCh = m && chSet.has(m.riferimento);
+    return '<div class="norma' + (isCh ? ' mod' : '') + '"><b>' + esc(n.riferimento) + '</b>' + (isCh ? ' <span class="flag">cambiata' + (m.modificata_il ? ' il ' + m.modificata_il.split("-").reverse().join("/") : '') + '</span>' + (m.nota ? '<p style="color:var(--red)">' + esc(m.nota) + (m.provvedimento ? ' (' + esc(m.provvedimento) + ')' : '') + '</p>' : '') : '') +
+    (n.cosa_dice ? '<p>' + esc(n.cosa_dice) + '</p>' : "") + (n.come_si_applica ? '<p style="color:var(--mute)">Nel tuo caso: ' + esc(n.come_si_applica) + '</p>' : "") + '</div>'; }).join("");
   const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>';
   $("out").innerHTML = '<div class="card">' +
     '<p style="color:var(--mute);font-size:13px;margin:0 0 6px">' + (when ? fmt(when) + " · " : "") + 'Domanda</p><p style="margin:0 0 16px"><b>' + esc(domanda) + '</b></p>' +
+    (ch.length ? '<div class="changed">⚠️ <b>Dopo questa risposta è cambiata la legge:</b> ' + ch.map(m => esc(m.riferimento)).join(", ") + '. La risposta potrebbe non essere più corretta.<div class="row" style="margin-top:8px"><button class="btn" id="regen">Rigenera con le norme aggiornate</button></div></div>' : "") +
     (d.sintesi ? '<p class="sint">' + esc(d.sintesi) + '</p>' : "") +
     String(d.risposta || "").split(/\n{2,}/).map(p => '<p>' + esc(p) + '</p>').join("") +
     (norme ? '<h3>Norme applicabili</h3>' + norme : "") +
@@ -93,6 +104,7 @@ function render(d, domanda, when){
     ((d.fonti || []).length ? '<h3>Fonti consultate</h3><div class="fonti">' + d.fonti.map(u => '<div><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a></div>').join("") + '</div>' : "") +
     '<p class="disc">Risposta generata automaticamente con ricerca delle norme sul web: è un supporto operativo, non un parere legale. Prima di decisioni con conseguenze economiche verifica il testo della norma alla fonte o con un legale.</p>' +
     '<div class="row noprint"><button class="ghost" onclick="window.print()">Stampa / PDF</button><button class="ghost" id="nw">Nuova domanda</button></div></div>';
+  const rg = $("regen"); if(rg) rg.onclick = () => { $("q").value = domanda; window.scrollTo({ top:0, behavior:"smooth" }); ask(); };
   $("nw").onclick = () => { $("q").value = ""; $("q").focus(); window.scrollTo({ top:0, behavior:"smooth" }); };
   $("out").scrollIntoView({ behavior:"smooth", block:"start" });
 }
@@ -116,12 +128,46 @@ async function ask(){
 $("go").onclick = ask;
 $("q").addEventListener("keydown", e => { if(e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(); });
 
+let MON = new Map(), OWNER = false;
+async function loadUpd(){
+  const [m, n, c] = await Promise.all([
+    sb.from("immonova_norme_monitor").select("*"),
+    sb.from("immonova_norme_novita").select("*").order("created_at", { ascending:false }).limit(6),
+    sb.from("immonova_norme_controlli").select("*").order("eseguito_il", { ascending:false }).limit(1)
+  ]);
+  if(m.error){ $("updBody").innerHTML = '<p class="err">Controllo automatico non attivo: esegui lo script 2-aggiornamento-norme.sql.</p>'; return; }
+  MON = new Map((m.data || []).map(x => [x.riferimento, x]));
+  const last = (c.data || [])[0];
+  const nMod = [...MON.values()].filter(x => x.modificata).length;
+  $("updBody").innerHTML =
+    '<p style="margin:0 0 8px">Ogni <b>lunedì mattina</b> le norme citate nelle risposte vengono ricontrollate su Normattiva e Gazzetta Ufficiale, e si cercano le novità per gli agenti di affari in mediazione. ' +
+    (last ? 'Ultimo controllo: <b>' + fmt(last.eseguito_il) + '</b> (' + (last.controllate || 0) + ' norme controllate' + (last.esito && last.esito !== "ok" ? ', con errori' : '') + ').' : 'Il primo controllo partirà lunedì.') + '</p>' +
+    (nMod ? '<p class="changed" style="margin:8px 0">⚠️ ' + nMod + ' norma/e risultano cambiate: le risposte che le citano sono segnate in rosso nell\'archivio.</p>' : '') +
+    ((n.data || []).length ? '<h3>Novità normative</h3>' + n.data.map(x => '<div class="nov"><b>' + esc(x.titolo) + '</b>' + (x.data_atto ? ' <small style="color:var(--mute)">· ' + x.data_atto.split("-").reverse().join("/") + '</small>' : '') +
+      (x.sintesi ? '<p>' + esc(x.sintesi) + '</p>' : '') + (x.impatto ? '<p style="color:var(--mute)">Cosa fare: ' + esc(x.impatto) + '</p>' : '') +
+      (x.fonte ? '<p><a href="' + esc(x.fonte) + '" target="_blank" rel="noopener" style="color:var(--gold);font-size:14px">Fonte</a></p>' : '') + '</div>').join("") : '') +
+    (OWNER ? '<div class="row"><button class="ghost" id="chk">Controlla ora</button><span id="chkSt" style="font-size:13px;color:var(--mute)"></span></div>' : '');
+  const b = $("chk"); if(b) b.onclick = checkNow;
+}
+async function checkNow(){
+  $("chk").disabled = true; $("chkSt").textContent = "Controllo in corso (1-3 minuti)…";
+  try{
+    const { data:{ session } } = await sb.auth.getSession();
+    let { data, error } = await sb.functions.invoke("immonova-norme-monitor", { body:{}, headers:{ Authorization:"Bearer " + session.access_token } });
+    if(error && !data && error.context){ try{ data = await error.context.json(); }catch(e){} }
+    if(!data || !data.ok) throw new Error((data && data.error) || (error && error.message) || "errore");
+    alert("Controllo completato.\nNorme controllate: " + data.controllate + (data.da_controllare ? " (altre " + data.da_controllare + " al prossimo giro)" : "") +
+      "\nNorme cambiate: " + (data.cambiate.length ? data.cambiate.join(", ") : "nessuna") + "\nNovità trovate: " + data.novita + (data.errori.length ? "\nErrori: " + data.errori.join(" | ") : ""));
+  }catch(e){ alert("Controllo non riuscito: " + e.message); }
+  await loadUpd(); loadHist();
+}
+const changedFor = (norme, when) => (norme || []).map(n => MON.get(String(n.riferimento || "").replace(/\s+/g, " ").trim())).filter(m => m && m.modificata && (!when || !m.segnalata_il || m.segnalata_il > when));
 let H = [];
 async function loadHist(){
   const r = await sb.from("immonova_mediazione_qa").select("id, domanda, risposta, norme, fonti, created_at").order("created_at", { ascending:false }).limit(50);
   H = r.data || [];
   $("hist").innerHTML = r.error ? '<p class="err">Archivio non disponibile: esegui lo script SQL.</p>'
-    : H.length ? H.map((h, i) => '<div class="hist-item" data-i="' + i + '"><small>' + fmt(h.created_at) + '</small><div>' + esc(h.domanda.length > 160 ? h.domanda.slice(0, 160) + "…" : h.domanda) + '</div></div>').join("")
+    : H.length ? H.map((h, i) => '<div class="hist-item" data-i="' + i + '"><small>' + fmt(h.created_at) + '</small><div>' + esc(h.domanda.length > 160 ? h.domanda.slice(0, 160) + "…" : h.domanda) + (changedFor(h.norme, h.created_at).length ? '<span class="flag">⚠️ norma cambiata</span>' : '') + '</div></div>').join("")
     : '<p class="sub" style="margin:0">Nessuna domanda ancora.</p>';
   $("hist").querySelectorAll(".hist-item").forEach(el => el.onclick = () => {
     const h = H[+el.dataset.i]; let x = {}; try{ x = JSON.parse(h.risposta); }catch(e){ x = { risposta:h.risposta }; }
@@ -132,6 +178,8 @@ async function loadHist(){
 (async () => {
   const { data:{ session } } = await sb.auth.getSession();
   if(!session){ location.href = "login.html"; return; }
+  OWNER = ((session.user && session.user.email) || "").toLowerCase() === "claudio.romano@bluewin.ch";
+  await loadUpd();
   loadHist();
 })();
 }
