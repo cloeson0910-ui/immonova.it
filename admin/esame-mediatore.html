@@ -158,13 +158,13 @@ function home(){
     <p>Due prove da 30 domande estratte dalla banca dati ufficiale della Camera di Commercio di Roma, corrette con le soglie della Camera di Commercio di Lecce.</p>
   </div></div>
   <div class="wrap fade">
-    <div class="row"><button class="btn" id="go">Inizia una nuova simulazione</button></div>
+    ${store.get('pending',null)?`<div class="card" style="margin-top:0;border-color:var(--err)"><h3>Hai un ripasso da completare</h3><p style="margin:6px 0 12px">Prima di una nuova simulazione devi superare tutte le domande del ripasso (giro ${store.get('pending',null).round}).</p><button class="btn" id="rs">Completa il ripasso</button></div>`:`<div class="row"><button class="btn" id="go">Inizia una nuova simulazione</button></div>`}
     <div class="card"><h3>Come funziona</h3><ul class="rules">
       <li><b>Prima prova</b> (30 domande): legislazione sulla mediazione, diritto civile, contratti, obbligazioni, società, titoli di credito, tributi.</li>
       <li><b>Seconda prova</b> (30 domande): catasto, estimo generale, agrario e legale, stima di fabbricati e aree edificabili.</li>
       <li>Il voto di ogni prova è in decimi: risposte esatte su 30 diviso 3 (21 esatte = 7, 18 esatte = 6). La correzione arriva solo dopo aver consegnato entrambe le prove, come all'esame.</li>
       <li><b>Ammesso all'orale</b> con media di almeno 7/10 e non meno di 6/10 in ciascuna prova.</li>
-      <li>Dopo la correzione fai il <b>ripasso</b>: 2 domande sullo stesso argomento per ogni errore. Solo dopo il ripasso si sblocca la simulazione successiva.</li>
+      <li>Dopo la correzione fai il <b>ripasso</b>: 2 domande sullo stesso argomento per ogni errore. Se sbagli anche nel ripasso, si ripete (ripasso del ripasso) finché non le superi tutte: solo allora si sblocca la simulazione successiva.</li>
     </ul></div>
     <div class="stats">
       <div class="card stat" style="margin:0"><b>${h.length}</b><span>simulazioni svolte</span></div>
@@ -174,10 +174,11 @@ function home(){
     ${h.length?`<div class="card"><h3>Ultime simulazioni</h3><table class="hist"><tr><th>Data</th><th>1ª</th><th>2ª</th><th>Media</th><th>Esito</th></tr>${h.slice(-8).reverse().map(r=>`<tr><td>${esc(r.d)}</td><td>${r.a}</td><td>${r.b}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td></tr>`).join('')}</table><p style="font-size:13px;color:var(--mute);margin:8px 0 0">${passed} su ${h.length} superate</p></div>`:''}
     <p class="note">Domande, risposte e soluzioni: banca dati ufficiale dei quiz della CCIAA di Roma (versione del 22/01/2014), tutte le ${B.q.length} domande, con le risposte esatte indicate dal sito della Camera stessa. Le soglie di ammissione all'orale sono quelle del programma d'esame della Camera di Commercio di Lecce.</p>
   </div>`;
-  document.getElementById('go').onclick=start;
+  const g0=document.getElementById('go');if(g0)g0.onclick=start;const rs=document.getElementById('rs');if(rs)rs.onclick=()=>{if(!resumeF())home()};
 }
 
 function start(){
+  if(store.get('pending',null)){if(resumeF())return}
   const p1=B.q.filter(q=>B.topics[q[0]].p===1),p2=B.q.filter(q=>B.topics[q[0]].p===2);
   const none=new Set();
   S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],A:[Array(N).fill(null),Array(N).fill(null)],G:[[...Array(N)].map(()=>[]),[...Array(N)].map(()=>[])],aiuti:0,norme:0,t0:Date.now()};
@@ -276,14 +277,24 @@ function reinforce(){
     list.push({q:x.q,from:x.q,again:true,yours:x.a});
     similar(x.q,2,used).forEach(q=>{used.add(qid(q));list.push({q,from:x.q})});
   });
-  S.F={list,i:0,a:null,good:0,g:[]};
+  S.F={list,i:0,a:null,good:0,g:[],round:1,wrong:[],used:[...used]};
+  saveF();
   rq();
 }
+const QI=new Map();const byId=id=>{if(!QI.size)B.q.forEach(q=>QI.set(qid(q),q));return QI.get(id)};
+function saveF(){const F=S.F;if(!F)return;store.set('pending',{round:F.round,i:F.i,good:F.good,used:F.used,
+  list:F.list.map(it=>({q:qid(it.q),from:qid(it.from),again:!!it.again,yours:it.yours})),
+  wrong:F.wrong.map(it=>({q:qid(it.q),yours:it.yours}))})}
+function resumeF(){const P=store.get('pending',null);if(!P)return false;
+  const list=P.list.map(it=>({q:byId(it.q),from:byId(it.from),again:it.again,yours:it.yours})).filter(it=>it.q&&it.from);
+  if(!list.length){store.set('pending',null);return false}
+  S=S||{};S.F={list,i:Math.min(P.i,list.length-1),a:null,good:P.good,g:[],round:P.round,used:P.used||[],
+    wrong:(P.wrong||[]).map(w=>({q:byId(w.q),yours:w.yours})).filter(w=>w.q)};rq();return true}
 function rq(){
   const F=S.F,it=F.list[F.i],q=it.q,done=F.a!==null;
   app.innerHTML=`<div class="wrap fade">
-    <div class="row" style="justify-content:space-between"><h2>Ripasso</h2><span class="topic">${esc(topicName(q))}</span></div>
-    <div class="fb ${it.again?'no':'ok'}" style="font-weight:500;margin-top:12px">${it.again?`↺ <b>Questa l'avevi sbagliata</b> nella simulazione (avevi risposto ${L[it.yours]}). Riprova.`:`Domanda collegata a quella che avevi sbagliato: «${esc(it.from[2].length>110?it.from[2].slice(0,110)+'…':it.from[2])}»`}</div>
+    <div class="row" style="justify-content:space-between"><h2>Ripasso${F.round>1?' · giro '+F.round:''}</h2><span class="topic">${esc(topicName(q))}</span></div>
+    <div class="fb ${it.again?'no':'ok'}" style="font-weight:500;margin-top:12px">${it.again?`↺ <b>Questa l'avevi sbagliata</b> ${F.round>1?'nel giro precedente del ripasso':'nella simulazione'} (avevi risposto ${L[it.yours]}). Riprova.`:`Domanda collegata a quella che avevi sbagliato: «${esc(it.from[2].length>110?it.from[2].slice(0,110)+'…':it.from[2])}»`}</div>
     <div class="meta"><span>Domanda ${F.i+1} di ${F.list.length}</span><span>Corrette finora ${F.good}</span></div>
     <div class="bar"><i style="width:${(F.i+(done?1:0))/F.list.length*100}%"></i></div>
     <p class="q">${esc(q[2])}</p>
@@ -291,19 +302,33 @@ function rq(){
     <div class="opts">${q[3].map((o,k)=>`<button class="opt ${!done&&F.g.includes(k)?'gone':''} ${done&&k===q[4]?'ok':''} ${done&&k===F.a&&k!==q[4]?'no':''}" data-k="${k}" ${done?'disabled':''}><span class="b">${L[k]}</span><span>${esc(o)}</span></button>`).join('')}</div>
     ${done?`<div class="fb ${F.a===q[4]?'ok':'no'}">${F.a===q[4]?'Esatto.':'Sbagliato: la risposta corretta è la '+L[q[4]]+'.'}${F.a===q[4]?'':` <button class="tool" id="norma2" style="margin-left:8px">§ Perché? Leggi la norma</button>`}</div><div class="nav"><span></span><button class="btn" id="nx">${F.i<F.list.length-1?'Domanda successiva →':'Vedi il riepilogo'}</button></div>`:''}
   </div>`;
-  app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(F.a!==null)return;F.a=+b.dataset.k;if(F.a===q[4])F.good++;markSeen([q]);rq()});
+  app.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{if(F.a!==null)return;F.a=+b.dataset.k;if(F.a===q[4])F.good++;else F.wrong.push({q,yours:F.a});markSeen([q]);rq()});
   document.getElementById('help').onclick=()=>{const k=helpOut(q,F.g);if(k!==null){F.g.push(k);rq()}};
   document.getElementById('norma').onclick=()=>showNorma(q);
   const n2=document.getElementById('norma2');if(n2)n2.onclick=()=>showNorma(q);
-  const nx=document.getElementById('nx');if(nx){nx.focus();nx.onclick=()=>{if(F.i<F.list.length-1){F.i++;F.a=null;F.g=[];rq()}else rdone()}}
+  const nx=document.getElementById('nx');if(nx){nx.focus();nx.onclick=()=>{if(F.i<F.list.length-1){F.i++;F.a=null;F.g=[];saveF();rq()}else rdone()}}
 }
 function rdone(){
   const F=S.F,n=F.list.length;
-  app.innerHTML=`<div class="wrap fade"><div class="card"><h2>Ripasso completato</h2>
-    <p style="font-size:18px">${F.good} risposte esatte su ${n}.</p>
-    <p>${F.good===n?'Argomenti recuperati: sei pronto per la prossima simulazione.':'Conviene rileggere gli argomenti in cui hai sbagliato anche qui: '+[...new Set(F.list.filter((x,k)=>true).map(x=>topicName(x.q)))].map(esc).join(', ')+'.'}</p>
+  if(F.wrong.length){
+    const used=new Set(F.used);const list=[];
+    F.wrong.forEach(w=>{list.push({q:w.q,from:w.q,again:true,yours:w.yours});used.add(qid(w.q));
+      similar(w.q,1,used).forEach(q=>{used.add(qid(q));list.push({q,from:w.q})})});
+    const errs=F.wrong.length,round=F.round+1;
+    S.F={list,i:0,a:null,good:0,g:[],round,wrong:[],used:[...used]};saveF();
+    app.innerHTML=`<div class="wrap fade"><div class="card"><h2>Ripasso non ancora superato</h2>
+      <p style="font-size:18px">${F.good} risposte esatte su ${n}: ${errs} ${errs===1?'errore':'errori'}.</p>
+      <p>Ora fai il <b>ripasso del ripasso</b> (giro ${round}): ${list.length} domande, cioè ogni domanda sbagliata di nuovo più una collegata. Si ripete finché non le superi tutte: solo allora si sblocca una nuova simulazione.</p>
+      <p style="color:var(--mute)">Usa <b>§ Norma</b> per capire perché hai sbagliato prima di riprovare.</p>
+      <div class="row"><button class="btn" id="go2">Continua il ripasso</button></div></div></div>`;
+    document.getElementById('go2').onclick=rq;window.scrollTo(0,0);return;
+  }
+  store.set('pending',null);
+  app.innerHTML=`<div class="wrap fade"><div class="card"><h2>Ripasso superato</h2>
+    <p style="font-size:18px">Tutte le domande del ripasso sono corrette${F.round>1?' (in '+F.round+' giri)':''}.</p>
+    <p>Argomenti recuperati: la prossima simulazione è sbloccata.</p>
     <div class="row"><button class="btn" id="nx">Nuova simulazione</button><button class="ghost" id="hm">Torna all'inizio</button></div></div></div>`;
-  document.getElementById('nx').onclick=start;document.getElementById('hm').onclick=home;
+  document.getElementById('nx').onclick=start;document.getElementById('hm').onclick=home;window.scrollTo(0,0);
 }
 
 function loginView(msg){
