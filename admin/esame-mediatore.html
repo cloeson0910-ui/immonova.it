@@ -133,8 +133,11 @@ async function showNorma(q){
   document.body.appendChild(m);const close=()=>m.remove();m.querySelector('#cl').onclick=close;m.onclick=e=>{if(e.target===m)close()};
   let html;
   try{
-    const {data,error}=await sb.functions.invoke('immonova-exam-norma',{body:{qid:qid(q)}});
-    if(error||!data||!data.ok)throw new Error((data&&data.error)||'non disponibile');
+    const call=async()=>{const {data:{session}}=await sb.auth.getSession();return sb.functions.invoke('immonova-exam-norma',{body:{qid:qid(q)},headers:session?{Authorization:'Bearer '+session.access_token}:{}})};
+    let {data,error}=await call();
+    if(error&&error.context&&error.context.status===401){await sb.auth.refreshSession();({data,error}=await call())}
+    if(error&&!data&&error.context){try{data=await error.context.json()}catch(e){}}
+    if(!data||!data.ok)throw new Error((data&&data.error)||(error&&error.message)||'non disponibile');
     html=`<p style="margin:0 0 6px"><span class="topic">${esc(topicName(q))}</span></p><p><b>${esc(q[2])}</b></p><p style="color:var(--ok);font-weight:600">Risposta esatta: ${L[q[4]]}) ${esc(q[3][q[4]])}</p>${data.norma?`<p><b>Riferimento:</b> ${esc(data.norma)}</p>`:''}<p>${esc(data.spiegazione)}</p><p style="font-size:12px;color:var(--mute)">Spiegazione generata automaticamente a scopo di studio: la risposta esatta è quella ufficiale della banca dati.</p>`;
   }catch(e){html=`<p class="lerr">Spiegazione non disponibile: ${esc(e.message)}</p>`}
   if(!m.isConnected)return;
