@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistente mediazione | IMMONOVA</title>
+<link rel="icon" href="../favicon.ico">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#2b2416;--mute:#7a6c50;--gold:#a67f34;--gold2:#d4af37;--line:#e6dcc6;--red:#a5281b;--redbg:#fbecea;--amb:#8a5a00;--ambbg:#fdf3dc;--ok:#2f6b3c}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Avenir Next","Helvetica Neue",Arial,sans-serif}
+header{background:#0b0b0b;padding:12px max(4vw,16px);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+header a{color:var(--gold2);text-decoration:none;font-size:14px}
+.logo{font-weight:700;letter-spacing:.3em;font-size:18px}
+.wrap{max-width:860px;margin:0 auto;padding:28px max(4vw,16px) 60px}
+h1{font-weight:500;color:var(--gold);font-size:clamp(26px,4vw,34px);margin:0 0 6px}
+.sub{color:var(--mute);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 20px;margin-top:16px}
+textarea{width:100%;min-height:130px;font:inherit;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:#fff;color:var(--ink);resize:vertical}
+textarea:focus{outline:2px solid var(--gold);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button{font:inherit;cursor:pointer;border-radius:9px;min-height:44px}
+.btn{background:var(--gold);color:#fffaf0;border:0;padding:11px 22px;font-weight:600;letter-spacing:.04em}
+.btn[disabled]{opacity:.5;cursor:wait}
+.ghost{background:transparent;border:1px solid var(--line);color:var(--ink);padding:8px 14px;font-size:14px;min-height:36px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.chip{background:#fff;border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;color:var(--mute);min-height:32px}
+.chip:hover{border-color:var(--gold);color:var(--ink)}
+.sint{font-size:18px;font-weight:600;border-left:4px solid var(--gold);padding:4px 0 4px 14px;margin:0 0 14px}
+h3{margin:22px 0 8px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;color:var(--gold)}
+.norma{border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;background:#fff}
+.norma b{color:var(--ink)}
+.norma p{margin:4px 0;font-size:15px}
+.warn{background:var(--redbg);color:var(--red);border-radius:10px;padding:10px 14px}
+.chk{background:var(--ambbg);color:var(--amb);border-radius:10px;padding:10px 14px}
+.warn ul,.chk ul{margin:4px 0;padding-left:20px}
+.fonti a{color:var(--gold);word-break:break-all;font-size:14px}
+.disc{font-size:12.5px;color:var(--mute);margin-top:18px;line-height:1.5}
+.err{color:var(--red);font-weight:600;margin-top:10px}
+.load{color:var(--mute);margin-top:12px}
+.hist-item{border-top:1px solid var(--line);padding:10px 0;cursor:pointer}
+.hist-item:first-child{border-top:0}
+.hist-item small{color:var(--mute)}
+@media print{header,.ask,.histcard,.noprint{display:none!important}body{background:#fff}.card{border:0}}
+</style>
+</head>
+<body>
+<header><a class="logo" href="dashboard.html">IMMONOVA</a><a href="dashboard.html">← Torna al pannello</a></header>
+<div class="wrap">
+  <h1>Assistente mediazione</h1>
+  <p class="sub">Fai una domanda o descrivi un caso reale: ricevi la risposta con le norme vigenti applicabili (Codice civile, L. 39/1989, antiriciclaggio, fisco, Cassazione) e le fonti consultate.</p>
+
+  <div class="card ask">
+    <textarea id="q" maxlength="3000" placeholder="Es. Il venditore ha firmato l'incarico, l'acquirente da me presentato compra direttamente dal venditore dopo la scadenza dell'incarico: ho diritto alla provvigione?"></textarea>
+    <div class="chips" id="ex"></div>
+    <div class="row"><button class="btn" id="go">Chiedi</button><span style="font-size:13px;color:var(--mute)">La ricerca delle norme richiede 20-60 secondi.</span></div>
+    <div id="st"></div>
+  </div>
+
+  <div id="out"></div>
+
+  <div class="card histcard"><h3 style="margin-top:0">Le tue domande precedenti</h3><div id="hist"><p class="sub" style="margin:0">Caricamento…</p></div></div>
+</div>
+<script>
+{
+const sb = window.supabase.createClient("https://bpzzmitmbavcmcasswbu.supabase.co", "sb_publishable_YySRrYs6VqiGLmP9958PjA_dUM6MDU8");
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = iso => new Date(iso).toLocaleString("it-IT", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+const EX = [
+  "Ho diritto alla provvigione se l'affare si conclude dopo la scadenza dell'incarico con un cliente che ho presentato io?",
+  "Quando matura la provvigione: alla firma del preliminare o al rogito?",
+  "Quali obblighi antiriciclaggio ho se l'acquirente paga parte del prezzo in contanti?",
+  "Posso incassare io la caparra dell'acquirente? Cosa rischio?",
+  "Il mediatore non iscritto al Registro Imprese può chiedere la provvigione?",
+  "Quali informazioni devo dare alle parti sull'immobile (art. 1759 c.c.)?"
+];
+$("ex").innerHTML = EX.map((t, i) => '<button class="chip" data-i="' + i + '">' + esc(t) + '</button>').join("");
+$("ex").querySelectorAll(".chip").forEach(b => b.onclick = () => { $("q").value = EX[+b.dataset.i]; $("q").focus(); });
+
+function render(d, domanda, when){
+  const norme = (d.norme || []).map(n => '<div class="norma"><b>' + esc(n.riferimento) + '</b>' +
+    (n.cosa_dice ? '<p>' + esc(n.cosa_dice) + '</p>' : "") + (n.come_si_applica ? '<p style="color:var(--mute)">Nel tuo caso: ' + esc(n.come_si_applica) + '</p>' : "") + '</div>').join("");
+  const list = a => '<ul>' + a.map(x => '<li>' + esc(x) + '</li>').join("") + '</ul>';
+  $("out").innerHTML = '<div class="card">' +
+    '<p style="color:var(--mute);font-size:13px;margin:0 0 6px">' + (when ? fmt(when) + " · " : "") + 'Domanda</p><p style="margin:0 0 16px"><b>' + esc(domanda) + '</b></p>' +
+    (d.sintesi ? '<p class="sint">' + esc(d.sintesi) + '</p>' : "") +
+    String(d.risposta || "").split(/\n{2,}/).map(p => '<p>' + esc(p) + '</p>').join("") +
+    (norme ? '<h3>Norme applicabili</h3>' + norme : "") +
+    ((d.attenzione || []).length ? '<h3>Attenzione</h3><div class="warn">' + list(d.attenzione) + '</div>' : "") +
+    ((d.da_verificare || []).length ? '<h3>Da verificare nel tuo caso</h3><div class="chk">' + list(d.da_verificare) + '</div>' : "") +
+    ((d.fonti || []).length ? '<h3>Fonti consultate</h3><div class="fonti">' + d.fonti.map(u => '<div><a href="' + esc(u) + '" target="_blank" rel="noopener">' + esc(u) + '</a></div>').join("") + '</div>' : "") +
+    '<p class="disc">Risposta generata automaticamente con ricerca delle norme sul web: è un supporto operativo, non un parere legale. Prima di decisioni con conseguenze economiche verifica il testo della norma alla fonte o con un legale.</p>' +
+    '<div class="row noprint"><button class="ghost" onclick="window.print()">Stampa / PDF</button><button class="ghost" id="nw">Nuova domanda</button></div></div>';
+  $("nw").onclick = () => { $("q").value = ""; $("q").focus(); window.scrollTo({ top:0, behavior:"smooth" }); };
+  $("out").scrollIntoView({ behavior:"smooth", block:"start" });
+}
+
+async function ask(){
+  const domanda = $("q").value.trim();
+  if(domanda.length < 10){ $("st").innerHTML = '<p class="err">Scrivi la domanda o descrivi il caso.</p>'; return; }
+  $("go").disabled = true; $("go").textContent = "Cerco le norme…";
+  $("st").innerHTML = '<p class="load">Sto cercando le norme vigenti e preparando la risposta…</p>';
+  try{
+    const { data:{ session } } = await sb.auth.getSession();
+    let { data, error } = await sb.functions.invoke("immonova-mediazione-qa", { body:{ domanda }, headers:{ Authorization:"Bearer " + session.access_token } });
+    if(error && !data && error.context){ try{ data = await error.context.json(); }catch(e){} }
+    if(!data || !data.ok) throw new Error((data && data.error) || (error && error.message) || "risposta non disponibile");
+    $("st").innerHTML = "";
+    render(data, domanda, data.created_at);
+    loadHist();
+  }catch(e){ $("st").innerHTML = '<p class="err">⚠️ ' + esc(e.message) + '</p>'; }
+  $("go").disabled = false; $("go").textContent = "Chiedi";
+}
+$("go").onclick = ask;
+$("q").addEventListener("keydown", e => { if(e.key === "Enter" && (e.ctrlKey || e.metaKey)) ask(); });
+
+let H = [];
+async function loadHist(){
+  const r = await sb.from("immonova_mediazione_qa").select("id, domanda, risposta, norme, fonti, created_at").order("created_at", { ascending:false }).limit(50);
+  H = r.data || [];
+  $("hist").innerHTML = r.error ? '<p class="err">Archivio non disponibile: esegui lo script SQL.</p>'
+    : H.length ? H.map((h, i) => '<div class="hist-item" data-i="' + i + '"><small>' + fmt(h.created_at) + '</small><div>' + esc(h.domanda.length > 160 ? h.domanda.slice(0, 160) + "…" : h.domanda) + '</div></div>').join("")
+    : '<p class="sub" style="margin:0">Nessuna domanda ancora.</p>';
+  $("hist").querySelectorAll(".hist-item").forEach(el => el.onclick = () => {
+    const h = H[+el.dataset.i]; let x = {}; try{ x = JSON.parse(h.risposta); }catch(e){ x = { risposta:h.risposta }; }
+    render(Object.assign(x, { norme:h.norme, fonti:h.fonti }), h.domanda, h.created_at);
+  });
+}
+
+(async () => {
+  const { data:{ session } } = await sb.auth.getSession();
+  if(!session){ location.href = "login.html"; return; }
+  loadHist();
+})();
+}
+</script>
+</body>
+</html>
