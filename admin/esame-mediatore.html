@@ -158,7 +158,7 @@ function home(){
     <p>Due prove da 30 domande estratte dalla banca dati ufficiale della Camera di Commercio di Roma, corrette con le soglie della Camera di Commercio di Lecce.</p>
   </div></div>
   <div class="wrap fade">
-    ${store.get('pending',null)?`<div class="card" style="margin-top:0;border-color:var(--err)"><h3>Hai un ripasso da completare</h3><p style="margin:6px 0 12px">Prima di una nuova simulazione devi superare tutte le domande del ripasso (giro ${store.get('pending',null).round}).</p><button class="btn" id="rs">Completa il ripasso</button></div>`:`<div class="row"><button class="btn" id="go">Inizia una nuova simulazione</button></div>`}
+    ${store.get('pending',null)?`<div class="card" style="margin-top:0;border-color:var(--err)"><h3>Hai un ripasso da completare</h3><p style="margin:6px 0 12px">Prima di una nuova simulazione devi superare tutte le domande del ripasso (giro ${store.get('pending',null).round}).</p><button class="btn" id="rs">Completa il ripasso</button></div>`:`<div class="row"><button class="btn" id="go">Inizia una nuova simulazione</button><button class="ghost" id="rp">↺ Ripeti un test</button></div>`}
     <div class="card"><h3>Come funziona</h3><ul class="rules">
       <li><b>Prima prova</b> (30 domande): legislazione sulla mediazione, diritto civile, contratti, obbligazioni, società, titoli di credito, tributi.</li>
       <li><b>Seconda prova</b> (30 domande): catasto, estimo generale, agrario e legale, stima di fabbricati e aree edificabili.</li>
@@ -171,17 +171,36 @@ function home(){
       <div class="card stat" style="margin:0"><b>${best===null?'–':fmtV(best)}</b><span>miglior media</span></div>
       <div class="card stat" style="margin:0"><b>${seen}<small style="font-size:15px;color:var(--mute)">/${B.q.length}</small></b><span>domande già viste</span></div>
     </div>
-    ${h.length?`<div class="card"><h3>Ultime simulazioni</h3><table class="hist"><tr><th>Data</th><th>1ª</th><th>2ª</th><th>Media</th><th>Esito</th></tr>${h.slice(-8).reverse().map(r=>`<tr><td>${esc(r.d)}</td><td>${r.a}</td><td>${r.b}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td></tr>`).join('')}</table><p style="font-size:13px;color:var(--mute);margin:8px 0 0">${passed} su ${h.length} superate</p></div>`:''}
+    ${h.length?`<div class="card"><h3>Ultime simulazioni</h3><table class="hist"><tr><th>N.</th><th>Data</th><th>1ª</th><th>2ª</th><th>Media</th><th>Esito</th></tr>${h.slice(-8).reverse().map(r=>`<tr><td>${r.n||''}${r.rip?'↺':''}</td><td>${esc(r.d)}</td><td>${r.a}</td><td>${r.b}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td></tr>`).join('')}</table><p style="font-size:13px;color:var(--mute);margin:8px 0 0">${passed} su ${h.length} superate</p></div>`:''}
     <p class="note">Domande, risposte e soluzioni: banca dati ufficiale dei quiz della CCIAA di Roma (versione del 22/01/2014), tutte le ${B.q.length} domande, con le risposte esatte indicate dal sito della Camera stessa. Le soglie di ammissione all'orale sono quelle del programma d'esame della Camera di Commercio di Lecce.</p>
   </div>`;
-  const g0=document.getElementById('go');if(g0)g0.onclick=start;const rs=document.getElementById('rs');if(rs)rs.onclick=()=>{if(!resumeF())home()};
+  const g0=document.getElementById('go');if(g0)g0.onclick=start;const rp=document.getElementById('rp');if(rp)rp.onclick=pickRepeat;const rs=document.getElementById('rs');if(rs)rs.onclick=()=>{if(!resumeF())home()};
 }
 
+function repeatTest(idx){
+  if(store.get('pending',null)){if(resumeF())return}
+  const h=store.get('hist',[]),r=h[idx];if(!r||!r.P)return;
+  const P=r.P.map(ids=>ids.map(byId).filter(Boolean));
+  if(P[0].length<N||P[1].length<N){alert('Questo test non si può ripetere: alcune domande non sono più nella banca dati.');return}
+  S={phase:1,i:0,P,rip:r.n||idx+1,A:[Array(N).fill(null),Array(N).fill(null)],G:[[...Array(N)].map(()=>[]),[...Array(N)].map(()=>[])],aiuti:0,norme:0,t0:Date.now()};
+  exam();
+}
+function pickRepeat(){
+  const h=store.get('hist',[]);
+  const rows=h.map((r,i)=>({r,i})).filter(x=>x.r.P).reverse();
+  app.innerHTML=`<div class="wrap fade"><h2>Ripeti un test</h2>
+    <p style="color:var(--mute)">Scegli quale test rifare: stesse 60 domande, nello stesso ordine. Il risultato viene salvato come nuovo test, così vedi se sei migliorato.</p>
+    ${rows.length?`<div class="card"><table class="hist"><tr><th>Test</th><th>Data</th><th>Media</th><th>Esito</th><th></th></tr>${rows.map(({r,i})=>`<tr><td style="text-align:left">n. ${r.n||i+1}${r.rip?` <small style="color:var(--mute)">(ripetizione del n. ${r.rip})</small>`:''}</td><td>${esc(r.d)}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td><td><button class="ghost" style="min-height:36px;padding:6px 12px" data-rp="${i}">Ripeti</button></td></tr>`).join('')}</table></div>`
+      :`<div class="card"><p style="margin:0">Non ci sono ancora test ripetibili: si possono ripetere i test svolti da oggi in poi.</p></div>`}
+    <div class="row" style="margin-top:16px"><button class="ghost" id="hm">← Torna all'inizio</button></div></div>`;
+  app.querySelectorAll('[data-rp]').forEach(b=>b.onclick=()=>repeatTest(+b.dataset.rp));
+  document.getElementById('hm').onclick=home;window.scrollTo(0,0);
+}
 function start(){
   if(store.get('pending',null)){if(resumeF())return}
   const p1=B.q.filter(q=>B.topics[q[0]].p===1),p2=B.q.filter(q=>B.topics[q[0]].p===2);
   const none=new Set();
-  S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],A:[Array(N).fill(null),Array(N).fill(null)],G:[[...Array(N)].map(()=>[]),[...Array(N)].map(()=>[])],aiuti:0,norme:0,t0:Date.now()};
+  S={phase:1,i:0,P:[pick(p1,N,none),pick(p2,N,none)],rip:null,A:[Array(N).fill(null),Array(N).fill(null)],G:[[...Array(N)].map(()=>[]),[...Array(N)].map(()=>[])],aiuti:0,norme:0,t0:Date.now()};
   exam();
 }
 
@@ -189,7 +208,7 @@ function exam(){
   const p=S.phase-1,qs=S.P[p],q=qs[S.i],a=S.A[p],g=S.G[p][S.i];
   const answered=a.filter(x=>x!==null).length;
   app.innerHTML=`<div class="wrap fade">
-    <div class="row" style="justify-content:space-between"><h2>${p?'Seconda prova':'Prima prova'}</h2><span class="topic">${p?'Catasto ed estimo':'Legislazione e diritto'}</span></div>
+    <div class="row" style="justify-content:space-between"><h2>${p?'Seconda prova':'Prima prova'}${S.rip?` <small style="font-size:15px;color:var(--mute)">· ripetizione test n. ${S.rip}</small>`:''}</h2><span class="topic">${p?'Catasto ed estimo':'Legislazione e diritto'}</span></div>
     <div class="sheet" role="list" aria-label="Scheda risposte">${qs.map((_,k)=>`<button class="cell ${k===S.i?'cur':''} ${a[k]!==null?'done':''}" data-j="${k}" aria-label="Domanda ${k+1}">${k+1}<i>${a[k]===null?'·':L[a[k]]}</i></button>`).join('')}</div>
     <div class="meta"><span>Domanda ${S.i+1} di ${N} · risposte date ${answered}/${N}</span><span id="clk"></span></div>
     <p class="q">${esc(q[2])}</p>
@@ -230,7 +249,7 @@ function finish(){
   const c=R.map(r=>r.filter(x=>x.ok).length),v=c.map(voto);
   const m=(v[0]+v[1])/2,pass=m>=7&&v[0]>=6&&v[1]>=6;
   markSeen(S.P[0].concat(S.P[1]));
-  const h=store.get('hist',[]);h.push({d:new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),a:fmtV(v[0]),b:fmtV(v[1]),m,pass});store.set('hist',h);
+  const h=store.get('hist',[]);h.push({d:new Date().toLocaleDateString('it-IT',{day:'2-digit',month:'2-digit'})+' '+new Date().toLocaleTimeString('it-IT',{hour:'2-digit',minute:'2-digit'}),a:fmtV(v[0]),b:fmtV(v[1]),m,pass,n:h.length+1,rip:S.rip||null,P:S.P.map(qs=>qs.map(qid))});store.set('hist',h);
   S.R=R;S.c=c;S.v=v;S.m=m;S.pass=pass;
   results();
 }
