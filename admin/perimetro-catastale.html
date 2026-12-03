@@ -230,7 +230,8 @@ async function callAll(body, onPart){
     onPart(res);
     const rem = res.remaining || [];
     if(!rem.length) return;
-    if(++rounds > 12) throw new Error("Il servizio del catasto è troppo lento in questo momento. Riprova tra qualche minuto.");
+    if(++rounds > 12) throw new Error("Il servizio del catasto dell'Agenzia delle Entrate non risponde in questo momento" + (res.lastError ? " (" + res.lastError + ")" : "") + ". Riprova tra qualche minuto.");
+    if(res.failed){ setStatus("Il catasto ha rifiutato alcune richieste, riprovo (" + rounds + "/12)…"); await new Promise(ok => setTimeout(ok, 4000 + rounds * 1000)); }
     req = Object.assign({}, body, { tiles: rem });
   }
 }
