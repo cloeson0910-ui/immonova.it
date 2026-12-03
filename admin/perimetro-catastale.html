@@ -221,6 +221,19 @@ async function call(body){
   }
   return r.data;
 }
+/* il servizio del catasto è lento: se il server non fa in tempo restituisce i tasselli mancanti
+   in "remaining" e qui li richiediamo con altre chiamate, finché non sono finiti */
+async function callAll(body, onPart){
+  let req = Object.assign({}, body), rounds = 0;
+  while(true){
+    const res = await call(req);
+    onPart(res);
+    const rem = res.remaining || [];
+    if(!rem.length) return;
+    if(++rounds > 12) throw new Error("Il servizio del catasto è troppo lento in questo momento. Riprova tra qualche minuto.");
+    req = Object.assign({}, body, { tiles: rem });
+  }
+}
 function setStatus(m, k){ $("status").textContent = m || ""; $("status").className = "status" + (k ? " " + k : ""); }
 function setProgress(p){ $("progress").style.display = p == null ? "none" : "block"; $("progress").firstElementChild.style.width = Math.round((p || 0) * 100) + "%"; }
 
@@ -254,8 +267,9 @@ async function run(){
       if(!missing.length) break;
       setStatus("Cerco i fogli " + missing.join(", ") + " nella mappa catastale (giro " + (ring + 1) + ")…");
       setProgress(0.05 + ring * 0.05);
-      const res = await call({ action:"fogli", code, lat:loc.lat, lon:loc.lon, ring });
-      (res.fogli || []).forEach(f => {
+      const got = [];
+      await callAll({ action:"fogli", code, lat:loc.lat, lon:loc.lon, ring }, res => got.push(...(res.fogli || [])));
+      got.forEach(f => {
         if(!neededFogli.includes(f.foglio)) return;
         if(!fogli[f.foglio]) fogli[f.foglio] = { bbox:f.bbox.slice(), parts:[] };
         const b = fogli[f.foglio].bbox;
@@ -277,8 +291,12 @@ async function run(){
       for(const sub of splitBbox(f.bbox)){
         if(wanted.every(k => found[k])) break;
         setStatus("Foglio " + n + ": cerco " + wanted.filter(k => !found[k]).length + " particelle…");
-        const res = await call({ action:"parcels", code, bbox:sub, wanted:wanted.filter(k => !found[k]) });
-        (res.parcels || []).forEach(p => { found[p.key] = p; });
+        await callAll({ action:"parcels", code, bbox:sub, wanted:wanted.filter(k => !found[k]) }, res => (res.parcels || []).forEach(p => {
+          const prev = found[p.key];
+          if(!prev){ found[p.key] = p; return; }
+          const seen = new Set(prev.polygons.map(q => JSON.stringify(q[0][0]) + q[0].length));
+          p.polygons.forEach(q => { if(!seen.has(JSON.stringify(q[0][0]) + q[0].length)) prev.polygons.push(q); });
+        }));
       }
       done++; setProgress(0.35 + 0.55 * done / work.length);
     }
