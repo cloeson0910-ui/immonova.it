@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Valutazione immobile | IMMONOVA</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="favicon.ico">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f4ecdf;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:#46371a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.page{max-width:780px;margin:20px auto;background:#fff;border:1px solid #e3d6b8;padding:40px 44px}
+.head{text-align:center;border-bottom:1px solid #eee2c8;padding-bottom:20px;margin-bottom:24px}
+.logo{letter-spacing:.35em;font-size:24px;font-weight:600;color:#a67f34}.tag{font-size:10px;letter-spacing:.2em;color:#8f7643;margin-top:6px}
+h1{font-weight:300;color:#5b461d;font-size:28px;margin:0 0 4px}
+.muted{color:#7a6a45;font-size:14px}
+.val{background:#faf5ea;border:1px solid #e3d6b8;text-align:center;padding:22px;margin:22px 0}
+.val b{display:block;font-size:32px;color:#2b2416}
+table{width:100%;border-collapse:collapse;font-size:15px}td{padding:9px 6px;border-bottom:1px solid #f0e6d2}td:first-child{color:#7a6a45;width:42%}
+.disc{font-size:12px;color:#7a6a45;line-height:1.55;margin-top:22px}
+.bar{max-width:780px;margin:16px auto 0;display:flex;gap:10px;justify-content:flex-end;padding:0 10px}
+.bar button{background:#a67f34;color:#fff;border:0;padding:12px 18px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;cursor:pointer;border-radius:6px}
+@media print{.bar{display:none}body{background:#fff}.page{border:0;margin:0;padding:10mm}}
+@media(max-width:600px){.page{padding:24px 18px;margin:10px}}
+</style>
+</head>
+<body>
+<div class="bar"><button onclick="window.print()">Salva PDF / Stampa</button></div>
+<div class="page" id="doc"><p class="muted">Caricamento…</p></div>
+<script>
+const FN = "https://bpzzmitmbavcmcasswbu.supabase.co/functions/v1/immonova-public-valuation";
+const ANON = "sb_publishable_YySRrYs6VqiGLmP9958PjA_dUM6MDU8";
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = n => "€ " + Math.round(n).toLocaleString("it-IT");
+(async () => {
+  const q = new URLSearchParams(location.search);
+  try{
+    const r = await (await fetch(FN, { method:"POST", headers:{ "Content-Type":"application/json", apikey:ANON, Authorization:"Bearer " + ANON }, body:JSON.stringify({ action:"report", id:q.get("id"), t:q.get("t") }) })).json();
+    if(!r.ok) throw new Error(r.error || "Valutazione non trovata");
+    const ex = r.extras || {}, dot = Object.entries({ garage:"Box / garage", giardino:"Giardino", terrazzo:"Terrazzo", piscina:"Piscina", vista_mare:"Vista mare", centro_storico:"Centro storico" }).filter(([k]) => ex[k]).map(([, v]) => v);
+    if(r.ascensore) dot.unshift("Ascensore");
+    document.title = "Valutazione – " + r.address + " | IMMONOVA";
+    document.getElementById("doc").innerHTML =
+      '<div class="head"><div class="logo">IMMONOVA</div><div class="tag">OFF MARKET · CONSULTING</div></div>' +
+      '<h1>Valutazione indicativa</h1><div class="muted">Richiesta da ' + esc(r.full_name) + ' il ' + new Date(r.created_at).toLocaleDateString("it-IT") + '</div>' +
+      (r.estimate_min ? '<div class="val"><span class="muted">Valore di mercato stimato</span><b>' + eur(r.estimate_min) + ' – ' + eur(r.estimate_max) + '</b><span class="muted">circa ' + eur(r.estimate_sqm) + ' al m²</span></div>'
+        : '<div class="val"><b style="font-size:22px">Stima in preparazione</b><span class="muted">Un consulente IMMONOVA della zona ti contatterà con la valutazione.</span></div>') +
+      '<table><tr><td>Indirizzo</td><td><b>' + esc(r.address) + '</b></td></tr><tr><td>Tipologia</td><td>' + esc(r.tipologia || "—") + '</td></tr>' +
+      '<tr><td>Superficie</td><td>' + esc(r.mq) + ' m²</td></tr><tr><td>Stato</td><td>' + esc(r.stato || "—") + '</td></tr>' +
+      (r.piano ? '<tr><td>Piano</td><td>' + esc(r.piano) + '</td></tr>' : '') + '<tr><td>Dotazioni</td><td>' + esc(dot.join(", ") || "—") + '</td></tr></table>' +
+      ((r.comparables_list || []).length ? '<h3 style="font-weight:400;color:#a67f34;margin:22px 0 6px">Immobili in vendita nella zona usati per il confronto</h3><table>' + r.comparables_list.map(c => '<tr><td>' + esc(c.title || "Annuncio") + (c.source ? '<br><small>' + esc(c.source) + '</small>' : '') + '</td><td>' + (c.size_sqm ? esc(c.size_sqm) + ' m² · ' : '') + eur(c.price) + '<br><small>' + eur(c.price_per_sqm) + '/m²</small></td></tr>').join("") + '</table>' : '') +
+      (r.market_note ? '<p style="margin-top:14px">' + esc(r.market_note) + '</p>' : '') +
+      '<p class="disc">' + (r.estimate_basis ? esc(r.estimate_basis) + ' ' : '') + 'Questa è una stima automatica e indicativa, non una perizia: non tiene conto di caratteristiche che si possono verificare solo con un sopralluogo (esposizione, finiture, stato degli impianti, situazione urbanistica e catastale). Per una valutazione precisa, gratuita e senza impegno, un consulente IMMONOVA della tua zona ti contatterà.<br><br>IMMONOVA S.R.L. · immonova-consulting.it</p>';
+  }catch(e){ document.getElementById("doc").innerHTML = '<p>' + esc(e.message) + '</p>'; }
+})();
+</script>
+</body>
+</html>
