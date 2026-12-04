@@ -74,10 +74,10 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
       <div class="card">
         <div class="st">Nuova zona</div>
         <div class="row" style="margin-top:0">
-          <button class="btn" id="newCircle" type="button">◯ Cerchio</button>
+          <button class="btn" id="newCircle" type="button">⌖ Confini reali</button>
           <button class="btn sec" id="newPoly" type="button">✎ Disegna area</button>
         </div>
-        <div class="hint">Cerchio: clicca sulla mappa il centro della zona. Disegna area: clicca i punti del confine, poi "Fine". Il nome viene proposto in automatico dal quartiere/località e puoi cambiarlo.</div>
+        <div class="hint">Confini reali: clicca un punto e scegli quartiere, frazione o comune con il suo vero perimetro. Disegna area: clicca i punti del confine, poi "Fine". Il nome viene proposto in automatico e puoi cambiarlo.</div>
       </div>
       <div class="card">
         <div class="st">Le mie zone</div>
@@ -95,6 +95,8 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
 <div class="modal" id="zoneModal"><div class="mbox" style="max-width:460px">
   <div class="st" id="zmTitle">Zona</div>
   <label>Nome della zona</label><input type="text" id="zmName" maxlength="80">
+  <div id="zmShapeBox"><label>Confini</label><select id="zmShape"></select>
+  <div class="hint">I confini reali (quartiere, frazione, comune) vengono da OpenStreetMap: la zona non sconfina in altri paesi.</div></div>
   <div id="zmRadiusBox"><label>Raggio (metri)</label><input type="number" id="zmRadius" min="50" max="20000" step="50"></div>
   <label>Colore</label><input type="text" id="zmColor" placeholder="#a67f34">
   <div class="row"><button class="btn" id="zmSave" type="button">Salva</button><button class="btn sec" id="zmClose" type="button">Annulla</button><button class="btn red" id="zmDel" type="button" style="margin-left:auto">Elimina zona</button></div>
@@ -136,11 +138,17 @@ function setStatus(m, err){ $("status").textContent = m || ""; $("status").class
 /* ---------- geometria ---------- */
 function dist(lat1, lng1, lat2, lng2){ const R = 6371000, r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); }
 function inPoly(lat, lng, poly){ let ins = false; for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const [xi, yi] = poly[i], [xj, yj] = poly[j]; if(((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi)) ins = !ins; } return ins; }
-function zoneSize(z){ return z.kind === "circle" ? z.radius_m * z.radius_m : 1e16; }
+function ringsOf(z){ const p = z && z.polygon; if(!Array.isArray(p) || !p.length) return []; return typeof p[0][0] === "number" ? [p] : p; } // un anello o più anelli (comuni con più parti)
+const toLL = z => ringsOf(z).map(r => [r.map(([x, y]) => [y, x])]);
+function zoneSize(z){
+  if(z.kind === "circle") return z.radius_m * z.radius_m;
+  let a = 0; ringsOf(z).forEach(rg => { for(let i = 0, j = rg.length - 1; i < rg.length; j = i++) a += (rg[j][0] + rg[i][0]) * (rg[j][1] - rg[i][1]); });
+  return Math.abs(a) * 6e9; // ordine di grandezza in m², serve solo a scegliere la zona più piccola
+}
 function zoneOf(s){ // la zona più piccola che contiene il punto (si aggiorna da sola se modifichi le zone)
   let best = null;
   ZONES.filter(z => z.user_id === s.user_id).forEach(z => {
-    const ins = z.kind === "circle" ? dist(s.lat, s.lng, z.center_lat, z.center_lng) <= z.radius_m : (Array.isArray(z.polygon) && inPoly(s.lat, s.lng, z.polygon));
+    const ins = z.kind === "circle" ? dist(s.lat, s.lng, z.center_lat, z.center_lng) <= z.radius_m : ringsOf(z).some(rg => inPoly(s.lat, s.lng, rg));
     if(ins && (!best || zoneSize(z) < zoneSize(best))) best = z;
   });
   return best;
@@ -173,7 +181,7 @@ function render(){
   SPOTS.forEach(s => { const z = zoneOf(s); s._zone = z; if(z) groups.get(z.id).push(s); else none.push(s); });
   ZONES.forEach(z => {
     const opt = { color:z.color || "#a67f34", weight:2, fillOpacity:.08 };
-    const shape = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], Object.assign({ radius:z.radius_m }, opt)) : L.polygon(z.polygon.map(([x, y]) => [y, x]), opt);
+    const shape = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], Object.assign({ radius:z.radius_m }, opt)) : L.polygon(toLL(z), opt);
     shape.bindTooltip(z.name, { sticky:true }).on("click", () => editZone(z)).addTo(zoneLayer);
   });
   SPOTS.forEach(s => {
@@ -200,7 +208,7 @@ function render(){
     if(b.getLayers().length){ map.fitBounds(b.getBounds().pad(0.2), { maxZoom:16 }); fitZone._done = true; }
   }
 }
-function fitZone(z){ if(!z) return; const l = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], { radius:z.radius_m }) : L.polygon(z.polygon.map(([x, y]) => [y, x])); l.addTo(drawLayer); map.fitBounds(l.getBounds().pad(0.1)); drawLayer.removeLayer(l); }
+function fitZone(z){ if(!z) return; const l = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], { radius:z.radius_m }) : L.polygon(toLL(z)); l.addTo(drawLayer); map.fitBounds(l.getBounds().pad(0.1)); drawLayer.removeLayer(l); }
 
 /* ---------- dettaglio segnaposto ---------- */
 function openSpot(id){
@@ -241,18 +249,59 @@ async function placeName(lat, lng){
   }catch(e){ return "Nuova zona"; }
 }
 
+/* ---------- confini reali (quartiere / frazione / comune) da OpenStreetMap ---------- */
+const LEVEL = { quarter:"Quartiere", suburb:"Quartiere", neighbourhood:"Rione", city_district:"Quartiere", borough:"Quartiere", hamlet:"Frazione", village:"Comune", town:"Comune", city:"Comune", municipality:"Comune" };
+async function boundaries(lat, lng){
+  const out = [], seen = new Set();
+  for(const zoom of [16, 14, 12, 10]){
+    try{
+      const j = await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&polygon_geojson=1&polygon_threshold=0.00015&accept-language=it&zoom=" + zoom + "&lat=" + lat + "&lon=" + lng)).json();
+      const g = j && j.geojson, key = j && (j.osm_type + j.osm_id);
+      if(!g || seen.has(key) || !/Polygon/.test(g.type)) continue;
+      seen.add(key);
+      const level = LEVEL[j.addresstype] || LEVEL[j.type] || "Area";
+      const rings = g.type === "Polygon" ? [g.coordinates[0]] : g.coordinates.map(p => p[0]);
+      const a = j.address || {}, town = a.city || a.town || a.village || a.municipality || "";
+      const name = j.name && town && j.name !== town ? j.name + " – " + town : (j.name || town || "Zona");
+      out.push({ level, name, rings: rings.map(rg => rg.map(([x, y]) => [Math.round(x * 1e6) / 1e6, Math.round(y * 1e6) / 1e6])) });
+    }catch(e){}
+  }
+  return out;
+}
+let CANDS = [];
+async function newZoneAt(lat, lng){
+  setStatus("Cerco i confini reali di questa zona…");
+  CANDS = await boundaries(lat, lng);
+  setStatus("");
+  tmp = { center_lat:lat, center_lng:lng };
+  openZoneModal(null, CANDS.length ? CANDS[0].name : await placeName(lat, lng));
+}
+function previewShape(){
+  drawLayer.clearLayers();
+  if(!tmp || editing) return;
+  const v = $("zmShape").value;
+  if(v === "circle"){
+    tmp.kind = "circle"; tmp.radius_m = Number($("zmRadius").value) || 500; delete tmp.polygon;
+    L.circle([tmp.center_lat, tmp.center_lng], { radius:tmp.radius_m, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
+  } else if(v === "drawn"){
+    L.polygon(toLL(tmp), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
+  } else {
+    const c = CANDS[Number(v)]; tmp.kind = "polygon"; tmp.polygon = c.rings;
+    const l = L.polygon(toLL(tmp), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer); map.fitBounds(l.getBounds().pad(0.05));
+  }
+  $("zmRadiusBox").style.display = v === "circle" ? "" : "none";
+}
+
 /* ---------- creazione / modifica zone ---------- */
 let mode = null, pts = [], tmp = null;
 function stopDraw(){ mode = null; pts = []; drawLayer.clearLayers(); $("drawbar").classList.remove("on"); map.getContainer().style.cursor = ""; }
-$("newCircle").onclick = () => { stopDraw(); mode = "circle"; $("drawTxt").textContent = "Clicca sulla mappa il centro della zona"; $("drawEnd").style.display = "none"; $("drawbar").classList.add("on"); map.getContainer().style.cursor = "crosshair"; };
+$("newCircle").onclick = () => { stopDraw(); mode = "circle"; $("drawTxt").textContent = "Clicca un punto dentro la zona: trovo i confini reali"; $("drawEnd").style.display = "none"; $("drawbar").classList.add("on"); map.getContainer().style.cursor = "crosshair"; };
 $("newPoly").onclick = () => { stopDraw(); mode = "poly"; $("drawTxt").textContent = "Clicca i punti del confine (almeno 3)"; $("drawEnd").style.display = ""; $("drawbar").classList.add("on"); map.getContainer().style.cursor = "crosshair"; };
 $("drawCancel").onclick = stopDraw;
 map.on("click", async e => {
   if(mode === "circle"){
     const c = e.latlng; stopDraw();
-    tmp = { kind:"circle", center_lat:c.lat, center_lng:c.lng, radius_m:500 };
-    L.circle(c, { radius:500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
-    openZoneModal(null, await placeName(c.lat, c.lng));
+    await newZoneAt(c.lat, c.lng);
   } else if(mode === "poly"){
     pts.push([e.latlng.lng, e.latlng.lat]);
     drawLayer.clearLayers(); L.polyline(pts.map(([x, y]) => [y, x]), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
@@ -263,7 +312,7 @@ map.on("click", async e => {
 $("drawEnd").onclick = async () => {
   if(pts.length < 3){ alert("Servono almeno 3 punti."); return; }
   const p = pts.slice(); stopDraw();
-  tmp = { kind:"polygon", polygon:p };
+  tmp = { kind:"polygon", polygon:[p], drawn:true }; CANDS = [];
   L.polygon(p.map(([x, y]) => [y, x]), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
   const cy = p.reduce((s, q) => s + q[1], 0) / p.length, cx = p.reduce((s, q) => s + q[0], 0) / p.length;
   openZoneModal(null, await placeName(cy, cx));
@@ -273,16 +322,25 @@ function openZoneModal(z, name){
   editing = z;
   $("zmTitle").textContent = z ? "Modifica zona" : "Nuova zona";
   $("zmName").value = z ? z.name : name;
-  const circ = z ? z.kind === "circle" : tmp && tmp.kind === "circle";
+  if(!z && tmp){
+    const opts = tmp.drawn ? [['drawn', "Area disegnata da te"]] : CANDS.map((c, i) => [String(i), c.level + ": " + c.name]);
+    if(!tmp.drawn) opts.push(["circle", "Cerchio attorno al punto (raggio)"]);
+    $("zmShape").innerHTML = opts.map(([v, t]) => '<option value="' + v + '">' + esc(t) + '</option>').join("");
+    $("zmShapeBox").style.display = "";
+    $("zmShape").onchange = () => { const v = $("zmShape").value; if(/^\d+$/.test(v)) $("zmName").value = CANDS[Number(v)].name; previewShape(); };
+    if(!tmp.drawn && !CANDS.length) $("zmShapeBox").querySelector(".hint").textContent = "Confini reali non trovati qui: puoi usare il cerchio o disegnare l'area a mano.";
+  } else $("zmShapeBox").style.display = "none";
+  const circ = z ? z.kind === "circle" : false;
   $("zmRadiusBox").style.display = circ ? "" : "none";
   $("zmRadius").value = z ? (z.radius_m || "") : 500;
   $("zmColor").value = z ? (z.color || "#a67f34") : COLORS[ZONES.length % COLORS.length];
   $("zmDel").style.display = z ? "" : "none";
   $("zmSt").textContent = "";
   $("zoneModal").classList.add("on"); $("zmName").focus(); $("zmName").select();
+  if(!z && tmp) previewShape();
 }
 function editZone(z){ if(z) openZoneModal(z); }
-$("zmRadius").oninput = () => { if(!editing && tmp && tmp.kind === "circle"){ drawLayer.clearLayers(); L.circle([tmp.center_lat, tmp.center_lng], { radius:Number($("zmRadius").value) || 500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer); } };
+$("zmRadius").oninput = () => { if(!editing && tmp && $("zmShape").value === "circle") previewShape(); };
 $("zmClose").onclick = () => { $("zoneModal").classList.remove("on"); drawLayer.clearLayers(); tmp = null; };
 $("zmSave").onclick = async () => {
   const name = $("zmName").value.trim(); if(!name){ $("zmSt").textContent = "Scrivi il nome."; return; }
@@ -294,7 +352,8 @@ $("zmSave").onclick = async () => {
     const upd = { name, color, updated_at:new Date().toISOString() }; if(editing.kind === "circle") upd.radius_m = radius;
     r = await client.from("immonova_zones").update(upd).eq("id", editing.id);
   } else {
-    const row = Object.assign({}, tmp, { name, color, user_id:me.id }); if(row.kind === "circle") row.radius_m = radius;
+    const row = { name, color, user_id:me.id, kind:tmp.kind };
+    if(tmp.kind === "circle"){ row.center_lat = tmp.center_lat; row.center_lng = tmp.center_lng; row.radius_m = radius; } else row.polygon = tmp.polygon;
     r = await client.from("immonova_zones").insert(row);
   }
   $("zmSave").disabled = false;
@@ -366,9 +425,8 @@ $("hereBtn").onclick = async () => {
   setStatus("Rilevo la zona in cui ti trovi…");
   try{
     const p = await gps(); setStatus("");
-    tmp = { kind:"circle", center_lat:p.lat, center_lng:p.lng, radius_m:500 };
-    drawLayer.clearLayers(); L.circle([p.lat, p.lng], { radius:500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer); map.setView([p.lat, p.lng], 15);
-    openZoneModal(null, await placeName(p.lat, p.lng));
+    map.setView([p.lat, p.lng], 15);
+    await newZoneAt(p.lat, p.lng);
   }catch(e){ setStatus(e.message, true); }
 };
 
