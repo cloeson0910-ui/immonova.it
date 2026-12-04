@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<link rel="stylesheet" href="../css/immonova-text-theme.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zona | IMMONOVA</title>
+<link rel="icon" href="../favicon.ico">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#f4ecdf;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:#46371a;min-height:100vh}
+.header{padding:22px 32px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-bottom:1px solid rgba(166,127,52,.12);background:rgba(244,236,223,.92);position:sticky;top:0;z-index:1000}
+.logo{text-decoration:none;color:#5b461d}.logo-main{font-size:22px;font-weight:600;letter-spacing:.35em}.logo-sub{margin-top:5px;font-size:9px;font-weight:700;letter-spacing:.18em;color:#5b471f}
+.header a.hb{padding:9px 16px;border:1px solid rgba(166,127,52,.25);color:#5b461d;text-decoration:none;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.container{max-width:1500px;margin:auto;padding:26px 24px}
+.kicker{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:#554321;margin-bottom:8px}
+.title{font-size:34px;font-weight:200;letter-spacing:.05em;color:#5b461d;margin-bottom:8px}
+.subtitle{font-size:15px;line-height:1.6;color:#4f4125;margin-bottom:20px;max-width:1000px}
+.layout{display:grid;grid-template-columns:380px 1fr;gap:20px;align-items:start}
+.card{background:rgba(255,255,255,.65);border:1px solid rgba(166,127,52,.22);padding:18px;margin-bottom:16px}
+.st{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#a67f34;margin-bottom:12px;font-weight:600}
+label{display:block;font-size:10.5px;letter-spacing:.14em;text-transform:uppercase;color:#5b471f;margin:10px 0 5px}
+input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;border:1px solid rgba(166,127,52,.3);background:#fff;font-family:inherit;font-size:14px;color:#2b2620}
+.btn{display:inline-block;padding:10px 14px;border:1px solid rgba(166,127,52,.45);background:#a67f34;color:#fffaf0;font-family:inherit;font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;text-decoration:none}
+.btn.sec{background:transparent;color:#5b461d}.btn.red{background:#8f2a1d;border-color:#8f2a1d}
+.btn:disabled{opacity:.5;cursor:wait}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.hint{font-size:12px;color:#6b5c44;line-height:1.5;margin-top:6px}
+#map{height:calc(100vh - 230px);min-height:520px;border:1px solid rgba(166,127,52,.3)}
+.zone{border:1px solid rgba(166,127,52,.2);background:#fff;margin-bottom:8px}
+.zone-h{display:flex;align-items:center;gap:8px;padding:9px 10px;cursor:pointer}
+.zone-h b{flex:1;font-weight:600}.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.cnt{font-size:12px;color:#7a6a4d}
+.spots{border-top:1px solid rgba(166,127,52,.12)}
+.spot{display:flex;gap:10px;padding:8px 10px;cursor:pointer;border-top:1px solid rgba(166,127,52,.08)}
+.spot:hover{background:#faf5ea}
+.spot img,.spot .noimg{width:54px;height:54px;object-fit:cover;flex:none;background:#eee5d3}
+.spot div{font-size:13px;line-height:1.35}.spot small{color:#7a6a4d}
+.ic{background:none;border:0;cursor:pointer;font-size:15px;padding:2px 4px;color:#5b461d}
+.pin{width:46px;height:46px;border-radius:50%;border:3px solid #a67f34;background:#fff center/cover no-repeat;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.pin.no{display:grid;place-items:center;font-size:20px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:2000;display:none;align-items:center;justify-content:center;padding:16px}
+.modal.on{display:flex}
+.mbox{background:#fffdf8;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;border:1px solid rgba(166,127,52,.3)}
+.mbox img{width:100%;max-height:60vh;object-fit:contain;background:#222;display:block;margin:10px 0}
+.status{font-size:13px;margin-top:8px;color:#5b461d}.status.err{color:#8f2a1d;font-weight:600}
+.drawbar{position:absolute;z-index:1001;left:50%;transform:translateX(-50%);top:10px;background:#fffdf8;border:1px solid #a67f34;padding:8px 12px;font-size:13px;display:none;gap:8px;align-items:center}
+.drawbar.on{display:flex}
+@media(max-width:960px){.layout{grid-template-columns:1fr}#map{height:60vh;min-height:380px}.header{padding:14px 16px}.container{padding:18px 14px}}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="logo" href="dashboard.html"><div class="logo-main">IMMONOVA</div><div class="logo-sub">AGENTE · ZONA</div></a>
+  <div><a class="hb" href="notizie.html">Notizie</a> <a class="hb" href="dashboard.html">← Dashboard</a></div>
+</header>
+<div class="container">
+  <div class="kicker">Agente</div>
+  <div class="title">Zona</div>
+  <div class="subtitle">Le tue zone di lavoro e i segnaposto fotografati con l'app (es. cartelli "vendesi"). Ogni foto crea in automatico una <b>notizia</b> a tuo nome: la trovi in Notizie per lavorarci dal PC.</div>
+
+  <div class="layout">
+    <div>
+      <div class="card">
+        <div class="st">Nuova zona</div>
+        <div class="row" style="margin-top:0">
+          <button class="btn" id="newCircle" type="button">◯ Cerchio</button>
+          <button class="btn sec" id="newPoly" type="button">✎ Disegna area</button>
+        </div>
+        <div class="hint">Cerchio: clicca sulla mappa il centro della zona. Disegna area: clicca i punti del confine, poi "Fine". Il nome viene proposto in automatico dal quartiere/località e puoi cambiarlo.</div>
+      </div>
+      <div class="card">
+        <div class="st">Le mie zone</div>
+        <div id="zones"><div class="hint">Caricamento…</div></div>
+      </div>
+    </div>
+    <div style="position:relative">
+      <div class="drawbar" id="drawbar"><span id="drawTxt"></span><button class="btn" id="drawEnd" type="button">Fine</button><button class="btn sec" id="drawCancel" type="button">Annulla</button></div>
+      <div id="map"></div>
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal" id="zoneModal"><div class="mbox" style="max-width:460px">
+  <div class="st" id="zmTitle">Zona</div>
+  <label>Nome della zona</label><input type="text" id="zmName" maxlength="80">
+  <div id="zmRadiusBox"><label>Raggio (metri)</label><input type="number" id="zmRadius" min="50" max="20000" step="50"></div>
+  <label>Colore</label><input type="text" id="zmColor" placeholder="#a67f34">
+  <div class="row"><button class="btn" id="zmSave" type="button">Salva</button><button class="btn sec" id="zmClose" type="button">Annulla</button><button class="btn red" id="zmDel" type="button" style="margin-left:auto">Elimina zona</button></div>
+  <div class="status" id="zmSt"></div>
+</div></div>
+
+<div class="modal" id="spotModal"><div class="mbox">
+  <div class="row" style="margin-top:0;justify-content:space-between"><div class="st" style="margin:0">Segnaposto</div><button class="ic" id="smClose" style="font-size:22px">×</button></div>
+  <div id="smBody"></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
+const fmtDT = iso => new Date(iso).toLocaleString("it-IT", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+const COLORS = ["#a67f34","#1d6fa5","#2f7d4f","#a5281b","#6b3fa0","#c26a00","#0f7c7c"];
+let me = null, isOwner = false, ZONES = [], SPOTS = [], URLS = {}, NAMES = {};
+
+/* ---------- mappa ---------- */
+const map = L.map("map").setView([40.35, 18.17], 10);
+const osm = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19, attribution:"© OpenStreetMap" }).addTo(map);
+const sat = L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom:19, attribution:"Esri World Imagery" });
+L.control.layers({ "Mappa":osm, "Satellite":sat }).addTo(map);
+const zoneLayer = L.layerGroup().addTo(map), spotLayer = L.layerGroup().addTo(map), drawLayer = L.layerGroup().addTo(map);
+function setStatus(m, err){ $("status").textContent = m || ""; $("status").className = "status" + (err ? " err" : ""); }
+
+/* ---------- geometria ---------- */
+function dist(lat1, lng1, lat2, lng2){ const R = 6371000, r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lng2 - lng1) * r / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(a)); }
+function inPoly(lat, lng, poly){ let ins = false; for(let i = 0, j = poly.length - 1; i < poly.length; j = i++){ const [xi, yi] = poly[i], [xj, yj] = poly[j]; if(((yi > lat) !== (yj > lat)) && (lng < (xj - xi) * (lat - yi) / ((yj - yi) || 1e-12) + xi)) ins = !ins; } return ins; }
+function zoneSize(z){ return z.kind === "circle" ? z.radius_m * z.radius_m : 1e16; }
+function zoneOf(s){ // la zona più piccola che contiene il punto (si aggiorna da sola se modifichi le zone)
+  let best = null;
+  ZONES.filter(z => z.user_id === s.user_id).forEach(z => {
+    const ins = z.kind === "circle" ? dist(s.lat, s.lng, z.center_lat, z.center_lng) <= z.radius_m : (Array.isArray(z.polygon) && inPoly(s.lat, s.lng, z.polygon));
+    if(ins && (!best || zoneSize(z) < zoneSize(best))) best = z;
+  });
+  return best;
+}
+
+/* ---------- dati ---------- */
+async function load(){
+  const [z, s] = await Promise.all([
+    client.from("immonova_zones").select("*").order("name"),
+    client.from("immonova_zone_spots").select("*").order("created_at", { ascending:false }).limit(2000)
+  ]);
+  if(z.error || s.error){ setStatus("Sezione Zona non attiva: esegui lo script SQL 1-zona.sql. (" + ((z.error || s.error).message) + ")", true); $("zones").innerHTML = ""; return; }
+  ZONES = z.data || []; SPOTS = s.data || [];
+  const paths = SPOTS.map(x => x.photo_path).filter(p => p && !URLS[p]);
+  for(let i = 0; i < paths.length; i += 100){
+    const r = await client.storage.from("zone-photos").createSignedUrls(paths.slice(i, i + 100), 3600);
+    (r.data || []).forEach(x => { if(x.signedUrl) URLS[x.path] = x.signedUrl; });
+  }
+  if(isOwner){
+    const ids = [...new Set(ZONES.map(x => x.user_id).concat(SPOTS.map(x => x.user_id)))].filter(id => !NAMES[id]);
+    if(ids.length){ const p = await client.from("profiles").select("id,full_name,email").in("id", ids); (p.data || []).forEach(x => NAMES[x.id] = x.full_name || x.email); }
+  }
+  render();
+}
+
+function render(){
+  zoneLayer.clearLayers(); spotLayer.clearLayers();
+  const groups = new Map(); ZONES.forEach(z => groups.set(z.id, []));
+  const none = [];
+  SPOTS.forEach(s => { const z = zoneOf(s); s._zone = z; if(z) groups.get(z.id).push(s); else none.push(s); });
+  ZONES.forEach(z => {
+    const opt = { color:z.color || "#a67f34", weight:2, fillOpacity:.08 };
+    const shape = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], Object.assign({ radius:z.radius_m }, opt)) : L.polygon(z.polygon.map(([x, y]) => [y, x]), opt);
+    shape.bindTooltip(z.name, { sticky:true }).on("click", () => editZone(z)).addTo(zoneLayer);
+  });
+  SPOTS.forEach(s => {
+    const url = s.photo_path && URLS[s.photo_path];
+    const icon = L.divIcon({ className:"", iconSize:[46, 46], iconAnchor:[23, 23],
+      html: url ? '<div class="pin" style="background-image:url(\'' + url + '\');border-color:' + ((s._zone && s._zone.color) || "#a67f34") + '"></div>' : '<div class="pin no">📍</div>' });
+    L.marker([s.lat, s.lng], { icon }).on("click", () => openSpot(s.id)).addTo(spotLayer);
+  });
+  const spotRow = s => '<div class="spot" data-spot="' + s.id + '">' + (s.photo_path && URLS[s.photo_path] ? '<img src="' + URLS[s.photo_path] + '" alt="">' : '<span class="noimg"></span>') +
+    '<div><b>' + esc(s.address || (s.lat.toFixed(5) + ", " + s.lng.toFixed(5))) + '</b><br><small>' + fmtDT(s.created_at) + (isOwner && NAMES[s.user_id] ? " · " + esc(NAMES[s.user_id]) : "") + '</small></div></div>';
+  let html = ZONES.map(z => {
+    const list = groups.get(z.id);
+    return '<div class="zone"><div class="zone-h" data-zone="' + z.id + '"><span class="dot" style="background:' + esc(z.color || "#a67f34") + '"></span><b>' + esc(z.name) + '</b><span class="cnt">' + list.length + '</span>' +
+      '<button class="ic" title="Modifica" data-edit="' + z.id + '">✎</button></div>' +
+      (list.length ? '<div class="spots">' + list.map(spotRow).join("") + '</div>' : '') + '</div>';
+  }).join("");
+  if(none.length) html += '<div class="zone"><div class="zone-h"><span class="dot" style="background:#999"></span><b>Fuori dalle zone</b><span class="cnt">' + none.length + '</span></div><div class="spots">' + none.map(spotRow).join("") + '</div></div>';
+  $("zones").innerHTML = html || '<div class="hint">Non hai ancora zone né segnaposto. Crea una zona qui o dall\'app, poi fotografa i cartelli dall\'app IMMONOVA (Area → Zona).</div>';
+  $("zones").querySelectorAll("[data-zone]").forEach(el => el.onclick = e => { if(e.target.closest("[data-edit]")) return; const z = ZONES.find(x => x.id === el.dataset.zone); fitZone(z); });
+  $("zones").querySelectorAll("[data-edit]").forEach(el => el.onclick = () => editZone(ZONES.find(x => x.id === el.dataset.edit)));
+  $("zones").querySelectorAll("[data-spot]").forEach(el => el.onclick = () => openSpot(el.dataset.spot));
+  if(!fitZone._done){
+    const b = L.featureGroup([...zoneLayer.getLayers(), ...spotLayer.getLayers()]);
+    if(b.getLayers().length){ map.fitBounds(b.getBounds().pad(0.2), { maxZoom:16 }); fitZone._done = true; }
+  }
+}
+function fitZone(z){ if(!z) return; const l = z.kind === "circle" ? L.circle([z.center_lat, z.center_lng], { radius:z.radius_m }) : L.polygon(z.polygon.map(([x, y]) => [y, x])); l.addTo(drawLayer); map.fitBounds(l.getBounds().pad(0.1)); drawLayer.removeLayer(l); }
+
+/* ---------- dettaglio segnaposto ---------- */
+function openSpot(id){
+  const s = SPOTS.find(x => x.id === id); if(!s) return;
+  const url = s.photo_path && URLS[s.photo_path];
+  const nav = "https://www.google.com/maps/dir/?api=1&destination=" + s.lat + "," + s.lng;
+  $("smBody").innerHTML =
+    '<div style="font-size:20px;font-weight:600;color:#5b461d;margin-top:6px">' + esc(s.address || "Indirizzo non rilevato") + '</div>' +
+    '<div class="hint">' + (s._zone ? 'Zona: <b>' + esc(s._zone.name) + '</b> · ' : '') + fmtDT(s.created_at) + (isOwner && NAMES[s.user_id] ? ' · ' + esc(NAMES[s.user_id]) : '') + '</div>' +
+    (url ? '<a href="' + url + '" target="_blank" rel="noopener"><img src="' + url + '" alt="Foto"></a>' : '<div class="hint">Nessuna foto.</div>') +
+    '<div style="font-size:14px">Coordinate: ' + s.lat.toFixed(6) + ', ' + s.lng.toFixed(6) + (s.accuracy_m ? ' (precisione ±' + Math.round(s.accuracy_m) + ' m)' : '') + '</div>' +
+    (s.note ? '<div style="margin-top:8px;font-size:15px">' + esc(s.note) + '</div>' : '') +
+    '<div class="row"><a class="btn" href="' + nav + '" target="_blank" rel="noopener">🧭 Naviga fin qui</a>' +
+    (s.news_id ? '<a class="btn sec" href="notizie.html">Vai alle notizie</a>' : '') +
+    '<button class="btn sec" id="smZoom" type="button">Mostra sulla mappa</button>' +
+    '<button class="btn red" id="smDel" type="button" style="margin-left:auto">Elimina</button></div><div class="status" id="smSt"></div>';
+  $("spotModal").classList.add("on");
+  $("smZoom").onclick = () => { $("spotModal").classList.remove("on"); map.setView([s.lat, s.lng], 18); };
+  $("smDel").onclick = async () => {
+    if(!confirm("Eliminare il segnaposto e la sua foto? La notizia collegata resta.")) return;
+    if(s.photo_path) await client.storage.from("zone-photos").remove([s.photo_path]);
+    const r = await client.from("immonova_zone_spots").delete().eq("id", s.id);
+    if(r.error){ $("smSt").textContent = r.error.message; $("smSt").className = "status err"; return; }
+    $("spotModal").classList.remove("on"); load();
+  };
+}
+$("smClose").onclick = () => $("spotModal").classList.remove("on");
+$("spotModal").onclick = e => { if(e.target === $("spotModal")) $("spotModal").classList.remove("on"); };
+
+/* ---------- nome automatico dal luogo ---------- */
+async function placeName(lat, lng){
+  try{
+    const r = await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=it&lat=" + lat + "&lon=" + lng);
+    const j = await r.json(), a = j.address || {};
+    const local = a.quarter || a.suburb || a.neighbourhood || a.hamlet || a.village || a.town || a.city_district || a.city || "";
+    const town = a.city || a.town || a.village || a.municipality || "";
+    return local && town && local !== town ? local + " – " + town : (local || town || "Nuova zona");
+  }catch(e){ return "Nuova zona"; }
+}
+
+/* ---------- creazione / modifica zone ---------- */
+let mode = null, pts = [], tmp = null;
+function stopDraw(){ mode = null; pts = []; drawLayer.clearLayers(); $("drawbar").classList.remove("on"); map.getContainer().style.cursor = ""; }
+$("newCircle").onclick = () => { stopDraw(); mode = "circle"; $("drawTxt").textContent = "Clicca sulla mappa il centro della zona"; $("drawEnd").style.display = "none"; $("drawbar").classList.add("on"); map.getContainer().style.cursor = "crosshair"; };
+$("newPoly").onclick = () => { stopDraw(); mode = "poly"; $("drawTxt").textContent = "Clicca i punti del confine (almeno 3)"; $("drawEnd").style.display = ""; $("drawbar").classList.add("on"); map.getContainer().style.cursor = "crosshair"; };
+$("drawCancel").onclick = stopDraw;
+map.on("click", async e => {
+  if(mode === "circle"){
+    const c = e.latlng; stopDraw();
+    tmp = { kind:"circle", center_lat:c.lat, center_lng:c.lng, radius_m:500 };
+    L.circle(c, { radius:500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
+    openZoneModal(null, await placeName(c.lat, c.lng));
+  } else if(mode === "poly"){
+    pts.push([e.latlng.lng, e.latlng.lat]);
+    drawLayer.clearLayers(); L.polyline(pts.map(([x, y]) => [y, x]), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
+    pts.forEach(([x, y]) => L.circleMarker([y, x], { radius:4, color:"#a67f34" }).addTo(drawLayer));
+    $("drawTxt").textContent = pts.length + " punti – clicca ancora o premi Fine";
+  }
+});
+$("drawEnd").onclick = async () => {
+  if(pts.length < 3){ alert("Servono almeno 3 punti."); return; }
+  const p = pts.slice(); stopDraw();
+  tmp = { kind:"polygon", polygon:p };
+  L.polygon(p.map(([x, y]) => [y, x]), { color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer);
+  const cy = p.reduce((s, q) => s + q[1], 0) / p.length, cx = p.reduce((s, q) => s + q[0], 0) / p.length;
+  openZoneModal(null, await placeName(cy, cx));
+};
+let editing = null;
+function openZoneModal(z, name){
+  editing = z;
+  $("zmTitle").textContent = z ? "Modifica zona" : "Nuova zona";
+  $("zmName").value = z ? z.name : name;
+  const circ = z ? z.kind === "circle" : tmp && tmp.kind === "circle";
+  $("zmRadiusBox").style.display = circ ? "" : "none";
+  $("zmRadius").value = z ? (z.radius_m || "") : 500;
+  $("zmColor").value = z ? (z.color || "#a67f34") : COLORS[ZONES.length % COLORS.length];
+  $("zmDel").style.display = z ? "" : "none";
+  $("zmSt").textContent = "";
+  $("zoneModal").classList.add("on"); $("zmName").focus(); $("zmName").select();
+}
+function editZone(z){ if(z) openZoneModal(z); }
+$("zmRadius").oninput = () => { if(!editing && tmp && tmp.kind === "circle"){ drawLayer.clearLayers(); L.circle([tmp.center_lat, tmp.center_lng], { radius:Number($("zmRadius").value) || 500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer); } };
+$("zmClose").onclick = () => { $("zoneModal").classList.remove("on"); drawLayer.clearLayers(); tmp = null; };
+$("zmSave").onclick = async () => {
+  const name = $("zmName").value.trim(); if(!name){ $("zmSt").textContent = "Scrivi il nome."; return; }
+  const color = /^#[0-9a-f]{6}$/i.test($("zmColor").value.trim()) ? $("zmColor").value.trim() : "#a67f34";
+  const radius = Math.max(50, Math.min(20000, Number($("zmRadius").value) || 500));
+  $("zmSave").disabled = true;
+  let r;
+  if(editing){
+    const upd = { name, color, updated_at:new Date().toISOString() }; if(editing.kind === "circle") upd.radius_m = radius;
+    r = await client.from("immonova_zones").update(upd).eq("id", editing.id);
+  } else {
+    const row = Object.assign({}, tmp, { name, color, user_id:me.id }); if(row.kind === "circle") row.radius_m = radius;
+    r = await client.from("immonova_zones").insert(row);
+  }
+  $("zmSave").disabled = false;
+  if(r.error){ $("zmSt").textContent = r.error.message; $("zmSt").className = "status err"; return; }
+  $("zoneModal").classList.remove("on"); drawLayer.clearLayers(); tmp = null; load();
+};
+$("zmDel").onclick = async () => {
+  if(!editing || !confirm("Eliminare la zona «" + editing.name + "»? I segnaposto restano (finiscono in \"Fuori dalle zone\").")) return;
+  const r = await client.from("immonova_zones").delete().eq("id", editing.id);
+  if(r.error){ $("zmSt").textContent = r.error.message; return; }
+  $("zoneModal").classList.remove("on"); load();
+};
+
+/* ---------- avvio ---------- */
+(async () => {
+  const { data:{ session } } = await client.auth.getSession();
+  if(!session){ location.href = "login.html"; return; }
+  me = session.user;
+  isOwner = (me.email || "").toLowerCase() === "claudio.romano@bluewin.ch";
+  await load();
+  const sp = new URLSearchParams(location.search).get("spot");
+  if(sp) openSpot(sp);
+  setInterval(load, 120000);
+})();
+</script>
+</body>
+</html>
