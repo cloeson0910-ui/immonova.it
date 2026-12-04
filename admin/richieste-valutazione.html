@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<link rel="stylesheet" href="../css/immonova-text-theme.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Richieste valutazione | IMMONOVA</title>
+<link rel="icon" href="../favicon.ico">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f4ecdf;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:#46371a;min-height:100vh}
+.header{padding:20px 30px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid rgba(166,127,52,.12);background:rgba(244,236,223,.92);position:sticky;top:0;z-index:10}
+.logo{text-decoration:none;color:#5b461d}.logo-main{font-size:22px;font-weight:600;letter-spacing:.35em}.logo-sub{margin-top:5px;font-size:9px;font-weight:700;letter-spacing:.18em}
+.header a.hb{padding:9px 16px;border:1px solid rgba(166,127,52,.25);color:#5b461d;text-decoration:none;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.container{max-width:1200px;margin:auto;padding:24px 18px}
+.kicker{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:#554321;margin-bottom:8px}
+.title{font-size:32px;font-weight:200;color:#5b461d;margin-bottom:8px}
+.subtitle{font-size:15px;line-height:1.6;color:#4f4125;margin-bottom:18px;max-width:900px}
+.filters{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.filters button{background:#fff;border:1px solid rgba(166,127,52,.3);padding:8px 14px;border-radius:18px;cursor:pointer;font:inherit;font-size:13px;color:#5b461d}
+.filters button.on{background:#a67f34;color:#fff;border-color:#a67f34}
+.item{background:rgba(255,255,255,.7);border:1px solid rgba(166,127,52,.22);padding:16px;margin-bottom:10px;display:grid;grid-template-columns:1fr auto;gap:10px;cursor:pointer}
+.item:hover{background:#fff}
+.item b{font-size:16px;color:#2b2416}.item .m{font-size:13px;color:#7a6a45;margin-top:3px}
+.badge{display:inline-block;padding:3px 10px;border-radius:12px;font-size:12px;font-weight:600;background:#eee3cc;color:#5b461d}
+.badge.nuova{background:#a5281b;color:#fff}.badge.acquisito{background:#2f7d4f;color:#fff}
+.price{font-weight:600;color:#2b2416;text-align:right}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.5);display:none;align-items:center;justify-content:center;padding:14px;z-index:100}
+.modal.on{display:flex}
+.mbox{background:#fffdf8;max-width:640px;width:100%;max-height:92vh;overflow:auto;padding:22px;border:1px solid rgba(166,127,52,.3)}
+.mbox h2{font-weight:300;color:#5b461d;margin-bottom:6px}
+.mbox table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}.mbox td{padding:7px 4px;border-bottom:1px solid #f0e6d2}.mbox td:first-child{color:#7a6a45;width:38%}
+label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#5b471f;margin:12px 0 5px}
+select,textarea{width:100%;padding:10px;border:1px solid rgba(166,127,52,.3);font:inherit;font-size:14px;background:#fff}
+.btn{display:inline-block;padding:11px 16px;border:1px solid #a67f34;background:#a67f34;color:#fff;font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;text-decoration:none;margin:12px 8px 0 0}
+.btn.sec{background:transparent;color:#5b461d}
+.empty{color:#7a6a45;padding:20px 0}
+@media(max-width:600px){.item{grid-template-columns:1fr}.price{text-align:left}}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="logo" href="dashboard.html"><div class="logo-main">IMMONOVA</div><div class="logo-sub">AGENTE · RICHIESTE VALUTAZIONE</div></a>
+  <div><a class="hb" href="competenze.html">Zone di competenza</a> <a class="hb" href="dashboard.html">← Dashboard</a></div>
+</header>
+<div class="container">
+  <div class="kicker">Agente</div>
+  <div class="title">Richieste di valutazione</div>
+  <div class="subtitle">Le richieste arrivate dal valutatore gratuito (app e sito) per gli immobili che ricadono nelle tue zone di competenza. Contatta il proprietario e aggiorna lo stato.</div>
+  <div class="filters" id="filters"></div>
+  <div id="list"><div class="empty">Caricamento…</div></div>
+</div>
+<div class="modal" id="m"><div class="mbox" id="mb"></div></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script>
+const client = window.supabaseClient;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const eur = n => "€ " + Math.round(n).toLocaleString("it-IT");
+const fmt = d => new Date(d).toLocaleString("it-IT", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
+const ST = { nuova:"Nuova", contattato:"Contattato", appuntamento:"Appuntamento", acquisito:"Acquisito", non_interessato:"Non interessato" };
+const STATO = { da_ristrutturare:"Da ristrutturare", da_rimodernare:"Da rimodernare", buono:"Buono", ristrutturato:"Ristrutturato", nuovo:"Nuovo" };
+let ROWS = [], FILTER = "tutte", NAMES = {};
+
+$("filters").innerHTML = ['tutte'].concat(Object.keys(ST)).map(k => '<button data-f="' + k + '"' + (k === FILTER ? ' class="on"' : '') + '>' + (k === 'tutte' ? 'Tutte' : ST[k]) + '</button>').join("");
+$("filters").querySelectorAll("button").forEach(b => b.onclick = () => { FILTER = b.dataset.f; $("filters").querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); render(); });
+
+async function load(){
+  const r = await client.from("immonova_public_valuations").select("*").eq("status", "verificata").order("created_at", { ascending:false }).limit(500);
+  if(r.error){ $("list").innerHTML = '<div class="empty">Sezione non attiva: esegui lo script 3-valutatore-pubblico.sql. (' + esc(r.error.message) + ')</div>'; return; }
+  ROWS = r.data || [];
+  const ids = [...new Set(ROWS.flatMap(x => x.matched_user_ids || []))].filter(id => !NAMES[id]);
+  if(ids.length){ const p = await client.from("profiles").select("id,full_name,email").in("id", ids); (p.data || []).forEach(x => NAMES[x.id] = x.full_name || x.email); }
+  render();
+  const id = new URLSearchParams(location.search).get("id"); if(id && !load._opened){ load._opened = true; open(id); }
+}
+function render(){
+  const list = ROWS.filter(x => FILTER === "tutte" || x.lead_status === FILTER);
+  $("list").innerHTML = list.length ? list.map(x =>
+    '<div class="item" data-id="' + x.id + '"><div><b>' + esc(x.address_found || x.address_input) + '</b><div class="m">' + esc(x.full_name) + ' · ' + esc(x.tipologia || "Immobile") + ' · ' + esc(x.mq) + ' m² · ' + fmt(x.created_at) + '</div>' +
+    '<div class="m">' + ((x.matched_user_ids || []).length ? 'Competenti: ' + esc(x.matched_user_ids.map(id => NAMES[id] || "collaboratore").join(", ")) : 'Nessun collaboratore competente per la zona') + '</div></div>' +
+    '<div class="price">' + (x.estimate_min ? eur(x.estimate_min) + ' – ' + eur(x.estimate_max) : 'senza stima') + '<br><span class="badge ' + x.lead_status + '">' + ST[x.lead_status] + '</span></div></div>').join("")
+    : '<div class="empty">Nessuna richiesta' + (FILTER !== "tutte" ? ' in questo stato' : '') + '. Arrivano quando un proprietario usa "Valuta il tuo immobile" in una delle tue zone di competenza.</div>';
+  $("list").querySelectorAll("[data-id]").forEach(el => el.onclick = () => open(el.dataset.id));
+}
+function open(id){
+  const x = ROWS.find(r => r.id === id); if(!x) return;
+  const ex = x.extras || {}, dot = [x.ascensore ? "Ascensore" : "", ex.garage ? "Box" : "", ex.giardino ? "Giardino" : "", ex.terrazzo ? "Terrazzo" : "", ex.piscina ? "Piscina" : "", ex.vista_mare ? "Vista mare" : ""].filter(Boolean).join(", ");
+  const tel = (x.phone || "").replace(/[^0-9+]/g, "");
+  $("mb").innerHTML = '<h2>' + esc(x.address_found || x.address_input) + '</h2><div style="color:#7a6a45;font-size:13px">' + fmt(x.created_at) + ' · da ' + (x.source === "app" ? "app" : "sito") + '</div>' +
+    '<table><tr><td>Proprietario</td><td><b>' + esc(x.full_name) + '</b></td></tr><tr><td>Email</td><td><a href="mailto:' + esc(x.email) + '">' + esc(x.email) + '</a></td></tr>' +
+    '<tr><td>Telefono</td><td>' + (tel ? '<a href="tel:' + esc(tel) + '">' + esc(x.phone) + '</a>' : '—') + '</td></tr>' +
+    '<tr><td>Immobile</td><td>' + esc(x.tipologia || "—") + ' · ' + esc(x.mq) + ' m² · ' + esc(STATO[x.stato] || x.stato || "") + (x.piano ? ' · piano ' + esc(x.piano) : '') + '</td></tr>' +
+    '<tr><td>Dotazioni</td><td>' + esc(dot || "—") + '</td></tr>' + (x.note ? '<tr><td>Note del cliente</td><td>' + esc(x.note) + '</td></tr>' : '') +
+    '<tr><td>Stima mostrata</td><td>' + (x.estimate_min ? '<b>' + eur(x.estimate_min) + ' – ' + eur(x.estimate_max) + '</b> (' + eur(x.estimate_sqm) + '/m², ' + esc(x.comparables) + ' riferimenti)' : 'nessuna: il cliente aspetta la vostra valutazione') + '</td></tr></table>' +
+    '<label>Stato</label><select id="ls">' + Object.keys(ST).map(k => '<option value="' + k + '"' + (k === x.lead_status ? ' selected' : '') + '>' + ST[k] + '</option>').join("") + '</select>' +
+    '<label>Note interne</label><textarea id="ln" rows="3">' + esc(x.lead_notes || "") + '</textarea>' +
+    '<button class="btn" id="save">Salva</button>' + (tel ? '<a class="btn sec" href="tel:' + esc(tel) + '">Chiama</a><a class="btn sec" href="whatsapp.html?phone=' + encodeURIComponent(tel) + '&name=' + encodeURIComponent(x.full_name) + '">WhatsApp</a>' : '') +
+    (x.lat ? '<a class="btn sec" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=' + x.lat + ',' + x.lng + '">Naviga</a>' : '') +
+    (x.report_token ? '<a class="btn sec" target="_blank" rel="noopener" href="../valutazione.html?id=' + x.id + '&t=' + x.report_token + '">Stima del cliente</a>' : '') +
+    '<a class="btn sec" href="valuation-form.html">Fai la valutazione completa</a><button class="btn sec" id="cl">Chiudi</button><div id="st" style="margin-top:8px;font-size:13px"></div>';
+  $("m").classList.add("on");
+  $("cl").onclick = () => $("m").classList.remove("on");
+  $("save").onclick = async () => {
+    const r = await client.from("immonova_public_valuations").update({ lead_status:$("ls").value, lead_notes:$("ln").value.trim() || null }).eq("id", x.id);
+    if(r.error){ $("st").textContent = r.error.message; $("st").style.color = "#a5281b"; return; }
+    $("m").classList.remove("on"); load();
+  };
+}
+$("m").onclick = e => { if(e.target === $("m")) $("m").classList.remove("on"); };
+(async () => {
+  const { data:{ session } } = await client.auth.getSession();
+  if(!session){ location.href = "login.html"; return; }
+  load();
+})();
+</script>
+</body>
+</html>
