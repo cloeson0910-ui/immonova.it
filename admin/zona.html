@@ -45,6 +45,11 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
 .mbox{background:#fffdf8;max-width:760px;width:100%;max-height:92vh;overflow:auto;padding:20px;border:1px solid rgba(166,127,52,.3)}
 .mbox img{width:100%;max-height:60vh;object-fit:contain;background:#222;display:block;margin:10px 0}
 .status{font-size:13px;margin-top:8px;color:#5b461d}.status.err{color:#8f2a1d;font-weight:600}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:4px}
+.sw{width:38px;height:38px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);cursor:pointer;padding:0}
+.sw.on{box-shadow:0 0 0 3px #2b2416}
+.sw.pick{position:relative;overflow:hidden;background:conic-gradient(red,yellow,lime,cyan,blue,magenta,red)}
+.sw.pick input{position:absolute;inset:-10px;opacity:0;cursor:pointer;width:60px;height:60px}
 .drawbar{position:absolute;z-index:1001;left:50%;transform:translateX(-50%);top:10px;background:#fffdf8;border:1px solid #a67f34;padding:8px 12px;font-size:13px;display:none;gap:8px;align-items:center}
 .drawbar.on{display:flex}
 @media(max-width:960px){.layout{grid-template-columns:1fr}#map{height:60vh;min-height:380px}.header{padding:14px 16px}.container{padding:18px 14px}}
@@ -98,7 +103,9 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
   <div id="zmShapeBox"><label>Confini</label><select id="zmShape"></select>
   <div class="hint">I confini reali (quartiere, frazione, comune) vengono da OpenStreetMap: la zona non sconfina in altri paesi.</div></div>
   <div id="zmRadiusBox"><label>Raggio (metri)</label><input type="number" id="zmRadius" min="50" max="20000" step="50"></div>
-  <label>Colore</label><input type="text" id="zmColor" placeholder="#a67f34">
+  <label>Colore</label>
+  <div class="swatches" id="zmSwatches"></div>
+  <input type="hidden" id="zmColor">
   <div class="row"><button class="btn" id="zmSave" type="button">Salva</button><button class="btn sec" id="zmClose" type="button">Annulla</button><button class="btn red" id="zmDel" type="button" style="margin-left:auto">Elimina zona</button></div>
   <div class="status" id="zmSt"></div>
 </div></div>
@@ -124,7 +131,15 @@ const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
 const fmtDT = iso => new Date(iso).toLocaleString("it-IT", { day:"2-digit", month:"2-digit", year:"numeric", hour:"2-digit", minute:"2-digit" });
-const COLORS = ["#a67f34","#1d6fa5","#2f7d4f","#a5281b","#6b3fa0","#c26a00","#0f7c7c"];
+const COLORS = ["#a67f34","#1d6fa5","#2f7d4f","#a5281b","#6b3fa0","#c26a00","#0f7c7c","#d4448c","#5b6b2f","#2b2416"];
+function setColor(c){
+  $("zmColor").value = c;
+  const custom = !COLORS.includes(c);
+  $("zmSwatches").innerHTML = COLORS.map(x => '<button type="button" class="sw' + (x === c ? ' on' : '') + '" style="background:' + x + '" data-c="' + x + '" title="' + x + '"></button>').join("") +
+    '<label class="sw pick' + (custom ? ' on' : '') + '" title="Altro colore"' + (custom ? ' style="background:' + c + '"' : '') + '><input type="color" id="zmPick" value="' + c + '"></label>';
+  $("zmSwatches").querySelectorAll("[data-c]").forEach(b => b.onclick = () => setColor(b.dataset.c));
+  $("zmPick").onchange = e => setColor(e.target.value);
+}
 let me = null, isOwner = false, ZONES = [], SPOTS = [], URLS = {}, NAMES = {};
 
 /* ---------- mappa ---------- */
@@ -333,7 +348,7 @@ function openZoneModal(z, name){
   const circ = z ? z.kind === "circle" : false;
   $("zmRadiusBox").style.display = circ ? "" : "none";
   $("zmRadius").value = z ? (z.radius_m || "") : 500;
-  $("zmColor").value = z ? (z.color || "#a67f34") : COLORS[ZONES.length % COLORS.length];
+  setColor(z ? (z.color || "#a67f34") : COLORS[ZONES.length % COLORS.length]);
   $("zmDel").style.display = z ? "" : "none";
   $("zmSt").textContent = "";
   $("zoneModal").classList.add("on"); $("zmName").focus(); $("zmName").select();
