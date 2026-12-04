@@ -8,7 +8,8 @@
    dello stesso elenco). Se aggiungi una pagina nuova al sito, aggiungila SOLO qui.
 
    Ogni voce:
-     section  -- raggruppamento nel menu ("Attività" / "Dati" / "Gestione" / "Owner")
+     section  -- raggruppamento nel menu ("Attività" / "Agente" / "Dati" / "Gestione" / "Owner")
+                 (04/12/2026: nuova sezione "Agente" = Valutazioni, Acquisizioni, Notizie, Note vocali; poi Zona)
      key      -- page_key stabile, e' anche il filename reale della pagina (es. "investors.html")
      label    -- etichetta italiana di default (fallback se la traduzione i18n non e' disponibile)
      i18nKey  -- chiave data-i18n gia' usata altrove per questa voce di menu, se esiste (per
@@ -53,17 +54,17 @@ var PAGE_CATALOG = [
   {section:"Attività", key:"opportunities.html", label:"Immobili", i18nKey:"nav_opportunities", family:"Immobili"},
   {section:"Attività", key:"opportunity-form.html", label:"Nuova Opportunità", i18nKey:null, family:"Immobili"},
   {section:"Attività", key:"mandati.html", label:"Mandati a vendere", i18nKey:null, family:"Immobili"},
-  {section:"Attività", key:"valuations.html", label:"Valutazioni Immobiliari", i18nKey:"nav_valuations", family:"Immobili"},
+  {section:"Agente", key:"valuations.html", label:"Valutazioni Immobiliari", i18nKey:"nav_valuations", family:"Valutazioni"},
   {section:"Attività", key:"perimetro-catastale.html", label:"Perimetro catastale", i18nKey:null, family:"Immobili"},
   {section:"Attività", key:"ricerca-soggetti.html", label:"Ricerca soggetti (soci e immobili)", i18nKey:null, family:"Immobili"},
   {section:"Attività", key:"video-calls.html", label:"Videochiamate", i18nKey:"nav_video_calls", family:"Comunicazioni team"},
-  {section:"Attività", key:"voice-notes.html", label:"Note Vocali Collaboratori", i18nKey:"nav_voice_notes", family:"Comunicazioni team"},
-  {section:"Attività", key:"voice-requests.html", label:"Messaggi vocali", i18nKey:null, family:"Comunicazioni team"},
+  {section:"Agente", key:"voice-notes.html", label:"Note Vocali Collaboratori", i18nKey:"nav_voice_notes", family:"Note"},
+  {section:"Agente", key:"voice-requests.html", label:"Messaggi vocali", i18nKey:null, family:"Note"},
   {section:"Attività", key:"short-rent.html", label:"Short Rent", i18nKey:"nav_short_rent", family:"Immobili"},
   {section:"Attività", key:"search-mandates.html", label:"Mandati di Ricerca", i18nKey:"nav_search_mandates", family:"Mandati di ricerca"},
   {section:"Attività", key:"search-mandate-form.html", label:"Nuovo Mandato di Ricerca", i18nKey:"nav_search_mandate", family:"Mandati di ricerca"},
-  {section:"Attività", key:"property-acquisition-form.html", label:"Acquisizione Immobile", i18nKey:"nav_property_acquisition", family:"Acquisizioni"},
-  {section:"Attività", key:"acquisizioni.html", label:"Tutte le acquisizioni", i18nKey:null, family:"Acquisizioni"},
+  {section:"Agente", key:"property-acquisition-form.html", label:"Acquisizione Immobile", i18nKey:"nav_property_acquisition", family:"Acquisizioni"},
+  {section:"Agente", key:"acquisizioni.html", label:"Tutte le acquisizioni", i18nKey:null, family:"Acquisizioni"},
   {section:"Attività", key:"documenti.html", label:"Documenti", i18nKey:"nav_documents", family:"Contatti"},
   {section:"Attività", key:"opportunities-pipeline.html", label:"Proposte / Pipeline", i18nKey:"nav_offers", family:"Immobili"},
   {section:"Attività", key:"investors.html", label:"Contatti / Investitori", i18nKey:"nav_investors", family:"Contatti"},
@@ -71,7 +72,7 @@ var PAGE_CATALOG = [
   {section:"Attività", key:"events.html", label:"Eventi", i18nKey:"nav_events", family:"Eventi e contenuti"},
   {section:"Attività", key:"event-form.html", label:"Nuovo Evento", i18nKey:null, family:"Eventi e contenuti"},
   {section:"Attività", key:"success-stories.html", label:"Success Stories", i18nKey:"nav_success_stories", family:"Eventi e contenuti"},
-  {section:"Attività", key:"notizie.html", label:"Notizie", i18nKey:"nav_news", family:"Eventi e contenuti"},
+  {section:"Agente", key:"notizie.html", label:"Notizie", i18nKey:"nav_news"},
   {section:"Attività", key:"segnalatori.html", label:"Segnalatori", i18nKey:null, family:"Contatti"},
   {section:"Dati", key:"data-sources.html", label:"Fonti Dati", i18nKey:"nav_data_sources"},
   {section:"Dati", key:"manual-overrides.html", label:"Dati Verificati", i18nKey:"nav_manual_overrides"},
