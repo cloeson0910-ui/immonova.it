@@ -63,6 +63,15 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
   <div class="layout">
     <div>
       <div class="card">
+        <div class="st">Dal telefono</div>
+        <div class="row" style="margin-top:0">
+          <button class="btn" id="shootBtn" type="button" style="flex:1;font-size:13px;padding:14px">📷 Fotografa</button>
+          <button class="btn sec" id="hereBtn" type="button" style="flex:1;font-size:13px;padding:14px">◎ Nuova zona qui</button>
+        </div>
+        <input type="file" id="shootFile" accept="image/*" capture="environment" style="display:none">
+        <div class="hint">Fotografa un cartello o un immobile: posizione e indirizzo vengono rilevati da soli, il segnaposto va sulla mappa e si crea la notizia a tuo nome.</div>
+      </div>
+      <div class="card">
         <div class="st">Nuova zona</div>
         <div class="row" style="margin-top:0">
           <button class="btn" id="newCircle" type="button">◯ Cerchio</button>
@@ -90,6 +99,14 @@ input[type=text],input[type=number],select,textarea{width:100%;padding:9px 11px;
   <label>Colore</label><input type="text" id="zmColor" placeholder="#a67f34">
   <div class="row"><button class="btn" id="zmSave" type="button">Salva</button><button class="btn sec" id="zmClose" type="button">Annulla</button><button class="btn red" id="zmDel" type="button" style="margin-left:auto">Elimina zona</button></div>
   <div class="status" id="zmSt"></div>
+</div></div>
+
+<div class="modal" id="shotModal"><div class="mbox" style="max-width:480px">
+  <div class="st">Nuovo segnaposto</div>
+  <img id="shotPrev" alt="" style="max-height:40vh">
+  <label>Nota (facoltativa)</label><textarea id="shotNote" rows="3" placeholder="Es. cartello agenzia X, tel., tipo immobile"></textarea>
+  <div class="row"><button class="btn" id="shotSave" type="button">Salva</button><button class="btn sec" id="shotCancel" type="button">Annulla</button></div>
+  <div class="status" id="shotSt"></div>
 </div></div>
 
 <div class="modal" id="spotModal"><div class="mbox">
@@ -289,6 +306,70 @@ $("zmDel").onclick = async () => {
   const r = await client.from("immonova_zones").delete().eq("id", editing.id);
   if(r.error){ $("zmSt").textContent = r.error.message; return; }
   $("zoneModal").classList.remove("on"); load();
+};
+
+/* ---------- dal telefono: foto + GPS + indirizzo → segnaposto e notizia ---------- */
+function gps(){
+  return new Promise((ok, ko) => {
+    if(!navigator.geolocation) return ko(new Error("Questo dispositivo non fornisce la posizione."));
+    navigator.geolocation.getCurrentPosition(p => ok({ lat:p.coords.latitude, lng:p.coords.longitude, accuracy:p.coords.accuracy }),
+      e => ko(new Error(e.code === 1 ? "Consenti l'accesso alla posizione (Impostazioni › Safari/IMMONOVA › Posizione)." : "Posizione non disponibile, riprova all'aperto.")),
+      { enableHighAccuracy:true, timeout:20000, maximumAge:0 });
+  });
+}
+async function fullAddress(lat, lng){
+  try{
+    const j = await (await fetch("https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&accept-language=it&lat=" + lat + "&lon=" + lng)).json();
+    const a = j.address || {}, town = a.city || a.town || a.village || a.municipality || "";
+    const street = [a.road || a.pedestrian || a.square, a.house_number].filter(Boolean).join(" ");
+    return [street, town].filter(Boolean).join(", ") || j.display_name || null;
+  }catch(e){ return null; }
+}
+function shrink(file){ // foto più leggera (max 1600 px) prima del caricamento
+  return new Promise(ok => {
+    const img = new Image(), u = URL.createObjectURL(file);
+    img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); c.toBlob(b => { URL.revokeObjectURL(u); ok(b || file); }, "image/jpeg", 0.75); };
+    img.onerror = () => ok(file); img.src = u;
+  });
+}
+let shotFile = null, shotPos = null;
+$("shootBtn").onclick = () => { $("shootFile").value = ""; $("shootFile").click(); gps().then(p => shotPos = p).catch(() => {}); };
+$("shootFile").onchange = () => {
+  shotFile = $("shootFile").files[0]; if(!shotFile) return;
+  $("shotPrev").src = URL.createObjectURL(shotFile); $("shotNote").value = ""; $("shotSt").textContent = ""; $("shotSave").disabled = false;
+  $("shotModal").classList.add("on");
+};
+$("shotCancel").onclick = () => $("shotModal").classList.remove("on");
+$("shotSave").onclick = async () => {
+  const st = (m, err) => { $("shotSt").textContent = m; $("shotSt").className = "status" + (err ? " err" : ""); };
+  $("shotSave").disabled = true;
+  try{
+    st("Rilevo la posizione…");
+    const pos = shotPos || await gps(); shotPos = null;
+    st("Cerco l'indirizzo…");
+    const address = await fullAddress(pos.lat, pos.lng);
+    st("Carico la foto…");
+    const path = me.id + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 8) + ".jpg";
+    const up = await client.storage.from("zone-photos").upload(path, await shrink(shotFile), { contentType:"image/jpeg" });
+    if(up.error) throw new Error("Foto non caricata: " + up.error.message);
+    st("Creo segnaposto e notizia…");
+    const r = await client.rpc("immonova_zone_spot_add", { p_lat:pos.lat, p_lng:pos.lng, p_accuracy:pos.accuracy, p_address:address, p_photo_path:path, p_note:$("shotNote").value.trim() || null });
+    if(r.error) throw new Error(r.error.message);
+    $("shotModal").classList.remove("on");
+    await load();
+    alert("Segnaposto salvato: " + (address || "posizione salvata") + (r.data && r.data.zone_name ? "\nZona: " + r.data.zone_name : "\nFuori dalle tue zone") + "\nCreata la notizia a tuo nome.");
+    if(r.data && r.data.id) openSpot(r.data.id);
+  }catch(e){ st(e.message || String(e), true); $("shotSave").disabled = false; }
+};
+$("hereBtn").onclick = async () => {
+  setStatus("Rilevo la zona in cui ti trovi…");
+  try{
+    const p = await gps(); setStatus("");
+    tmp = { kind:"circle", center_lat:p.lat, center_lng:p.lng, radius_m:500 };
+    drawLayer.clearLayers(); L.circle([p.lat, p.lng], { radius:500, color:"#a67f34", dashArray:"6 5" }).addTo(drawLayer); map.setView([p.lat, p.lng], 15);
+    openZoneModal(null, await placeName(p.lat, p.lng));
+  }catch(e){ setStatus(e.message, true); }
 };
 
 /* ---------- avvio ---------- */

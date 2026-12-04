@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#f6f1e6">
+<link rel="manifest" href="../manifest-collab.json">
+<link rel="apple-touch-icon" href="../apple-touch-icon-v2.png">
+<title>IMMONOVA</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/MaterialDesign-Webfont/7.4.47/css/materialdesignicons.min.css">
+<style>
+:root{--cream:#f6f1e6;--card:#fffaf0;--gold:#a67f34;--dark:#2b2416;--muted:#7a6a45;--line:#e3d6b8;--red:#c0392b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--cream);font-family:-apple-system,"Helvetica Neue",Arial,sans-serif;color:var(--dark)}
+.bar{position:sticky;top:0;z-index:10;height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 8px 0;display:flex;align-items:center;gap:6px;background:var(--cream);border-bottom:1px solid var(--line)}
+.bar button{background:none;border:0;color:var(--gold);font-size:28px;padding:6px 10px;cursor:pointer;visibility:hidden}
+.bar span{flex:1;font-size:18px;font-weight:300}
+.wrap{max-width:1200px;margin:0 auto;padding:16px 16px calc(30px + env(safe-area-inset-bottom))}
+.kicker{color:var(--gold);font-size:11px;letter-spacing:2px}
+h1{font-size:26px;font-weight:300;margin:6px 0 18px}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:700px){.grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(min-width:1000px){.grid{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;height:150px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:8px;text-align:center;cursor:pointer;text-decoration:none;color:inherit}
+.tile:active{opacity:.7}.tile i{font-size:42px;color:var(--gold);line-height:1}
+.tile b{font-size:15px;font-weight:500;margin-top:10px}.tile small{color:var(--muted);font-size:12px;margin-top:3px}.tile small.red{color:var(--red)}
+.sec{text-align:center;margin:22px 0 10px}
+.out{display:block;margin:28px auto 0;background:none;border:1px solid var(--gold);color:var(--dark);padding:13px 30px;border-radius:4px;font-size:15px}
+.desk{display:block;text-align:center;color:var(--muted);font-size:13px;margin-top:14px}
+.err{color:var(--red);text-align:center}
+</style>
+</head>
+<body>
+<div class="bar"><button type="button" id="back" aria-label="Indietro">‹</button><span id="title">IMMONOVA</span></div>
+<div class="wrap" id="view"><p style="text-align:center;color:#7a6a45">Caricamento…</p></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script src="../js/page-catalog.js"></script>
+<script>
+/* Area collaboratori in versione "app": le stesse caselle dell'app Android, lette dal menu del sito
+   (js/page-catalog.js) e dai permessi di ognuno. Nuove pagine nel menu = nuove caselle, senza fare niente. */
+const client = window.supabaseClient;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const ICONS = {"Agente":"account-tie","Immobili":"home-city-outline","Comunicazioni team":"account-group-outline","Contatti":"card-account-details-outline","Acquisizioni":"file-sign","Mandati di ricerca":"magnify","Eventi e contenuti":"calendar-star","Dati":"database-outline","Gestione":"cog-outline","Owner":"crown-outline","Sito":"web","Marketing":"bullhorn-outline","Amministrazione":"briefcase-outline","Valutazioni":"calculator-variant-outline","Note":"note-text-outline"};
+const PAGE_ICONS = [[/zona/,"map-marker-radius-outline"],[/notizie/,"newspaper-variant-outline"],[/valuat/,"calculator-variant-outline"],[/acquis/,"file-sign"],[/voice|note/,"microphone-outline"],[/calendar/,"calendar-month-outline"],[/diario/,"notebook-outline"],[/whatsapp/,"whatsapp"],[/video/,"video-outline"],[/opportunit|immobil/,"home-city-outline"],[/mandat/,"file-document-edit-outline"],[/perimetro/,"vector-polygon"],[/soggetti/,"account-search-outline"],[/short/,"bed-outline"],[/investor|contatt/,"account-cash-outline"],[/document/,"folder-outline"],[/pipeline|propost/,"chart-timeline-variant"],[/event/,"calendar-star"],[/segnal/,"account-voice"],[/esame/,"school-outline"],[/assistente/,"scale-balance"],[/statist/,"chart-bar"],[/contab/,"cash-register"],[/user/,"account-multiple-outline"],[/social/,"share-variant-outline"],[/ads|meta/,"bullhorn-outline"],[/contratt/,"file-sign"],[/catalogo/,"check-decagram-outline"]];
+const pageIcon = k => (PAGE_ICONS.find(([r]) => r.test(k)) || [0, "file-outline"])[1];
+let TREE = [], ME = null, OPEN = 0, NAME = "";
+
+function build(catalog, allowed){
+  const leaf = p => ({ id:p.key, label:p.label, icon:pageIcon(p.key), href:p.key });
+  const bySec = new Map();
+  catalog.filter(p => allowed.has(p.key)).forEach(p => { if(!bySec.has(p.section)) bySec.set(p.section, []); bySec.get(p.section).push(p); });
+  const sort = (a, b) => a.label.localeCompare(b.label, "it");
+  const group = (sec, pages) => {
+    const fam = new Map(), out = [];
+    pages.forEach(p => { if(p.family){ if(!fam.has(p.family)) fam.set(p.family, []); fam.get(p.family).push(leaf(p)); } else out.push(leaf(p)); });
+    fam.forEach((list, name) => out.push(list.length === 1 ? list[0] : { id:sec + ":" + name, label:name, icon:ICONS[name] || "folder-outline", children:list.sort(sort) }));
+    return out.sort(sort);
+  };
+  const top = [];
+  bySec.forEach((pages, sec) => { if(sec === "Attività") top.push(...group(sec, pages)); else top.push({ id:"sec:" + sec, label:sec, icon:ICONS[sec] || "folder-outline", children:group(sec, pages) }); });
+  return top.sort((a, b) => a.label === "Agente" ? -1 : b.label === "Agente" ? 1 : a.label.localeCompare(b.label, "it"));
+}
+function find(id, list = TREE){ for(const n of list){ if(n.id === id) return n; if(n.children){ const f = find(id, n.children); if(f) return f; } } return null; }
+const tile = n => n.children
+  ? '<a class="tile" href="#' + encodeURIComponent(n.id) + '"><i class="mdi mdi-' + n.icon + '"></i><b>' + esc(n.label) + '</b><small>' + n.children.length + ' voci</small></a>'
+  : '<a class="tile" href="' + esc(n.href) + '"><i class="mdi mdi-' + n.icon + '"></i><b>' + esc(n.label) + '</b>' + (n.sub ? '<small class="red">' + esc(n.sub) + '</small>' : '') + '</a>';
+
+function render(){
+  const id = decodeURIComponent(location.hash.slice(1));
+  const node = id ? find(id) : null;
+  $("back").style.visibility = node ? "visible" : "hidden";
+  $("title").textContent = node ? node.label : "IMMONOVA";
+  if(node){ $("view").innerHTML = '<div class="grid">' + node.children.map(tile).join("") + '</div>'; window.scrollTo(0, 0); return; }
+  const quick = [{ id:"q:zona", label:"Zona", icon:"camera-marker-outline", href:"zona.html" }, { id:"q:diario", label:"Diario attività", icon:"notebook-outline", href:"diario.html", sub:OPEN ? OPEN + " aperte" : "" }];
+  $("view").innerHTML = '<div class="kicker">AREA TEAM</div><h1>Ciao ' + esc(NAME) + '</h1>' +
+    '<div class="grid">' + quick.map(tile).join("") + '</div>' +
+    '<div class="kicker sec">SEZIONI</div><div class="grid">' + TREE.map(tile).join("") + '</div>' +
+    '<button class="out" id="out" type="button">Esci</button><a class="desk" href="dashboard.html?desk=1">Apri la dashboard completa</a>';
+  $("out").onclick = async () => { await client.auth.signOut(); location.href = "login.html"; };
+}
+$("back").onclick = () => history.back();
+window.addEventListener("hashchange", render);
+
+(async () => {
+  const { data:{ session } } = await client.auth.getSession();
+  if(!session){ location.href = "login.html"; return; }
+  ME = session.user;
+  try{
+    const prof = await client.from("profiles").select("full_name,is_platform_owner").eq("id", ME.id).maybeSingle();
+    NAME = ((prof.data && prof.data.full_name) || "").split(" ")[0];
+    let allowed;
+    if(prof.data && prof.data.is_platform_owner) allowed = new Set(PAGE_CATALOG.map(p => p.key));
+    else { const g = await client.from("immonova_page_grants").select("page_key").eq("user_id", ME.id); allowed = new Set((g.data || []).map(r => r.page_key)); }
+    TREE = build(PAGE_CATALOG, allowed);
+    const d = await client.from("immonova_diary").select("id", { count:"exact", head:true }).eq("user_id", ME.id).neq("status", "chiusa");
+    OPEN = d.count || 0;
+  }catch(e){ $("view").innerHTML = '<p class="err">Sezioni non caricate: ' + esc(e.message || e) + '</p>'; return; }
+  render();
+})();
+</script>
+</body>
+</html>
