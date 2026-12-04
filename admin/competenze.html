@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<link rel="stylesheet" href="../css/immonova-text-theme.css">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Zone di competenza | IMMONOVA</title>
+<link rel="icon" href="../favicon.ico">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#f4ecdf;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:#46371a;min-height:100vh}
+.header{padding:20px 30px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;border-bottom:1px solid rgba(166,127,52,.12);background:rgba(244,236,223,.92);position:sticky;top:0;z-index:10}
+.logo{text-decoration:none;color:#5b461d}.logo-main{font-size:22px;font-weight:600;letter-spacing:.35em}.logo-sub{margin-top:5px;font-size:9px;font-weight:700;letter-spacing:.18em}
+.header a.hb{padding:9px 16px;border:1px solid rgba(166,127,52,.25);color:#5b461d;text-decoration:none;font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+.container{max-width:900px;margin:auto;padding:24px 18px}
+.kicker{font-size:11px;letter-spacing:.32em;text-transform:uppercase;color:#554321;margin-bottom:8px}
+.title{font-size:32px;font-weight:200;color:#5b461d;margin-bottom:8px}
+.subtitle{font-size:15px;line-height:1.6;color:#4f4125;margin-bottom:18px}
+.card{background:rgba(255,255,255,.7);border:1px solid rgba(166,127,52,.22);padding:18px;margin-bottom:14px}
+.st{font-size:12px;letter-spacing:.2em;text-transform:uppercase;color:#a67f34;margin-bottom:10px;font-weight:600}
+label{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#5b471f;margin:10px 0 5px}
+input,select{width:100%;padding:11px;border:1px solid rgba(166,127,52,.3);font:inherit;font-size:15px;background:#fff}
+.row{display:flex;gap:8px;align-items:stretch}.row input{flex:1}
+.btn{padding:11px 16px;border:1px solid #a67f34;background:#a67f34;color:#fff;font:inherit;font-size:12px;letter-spacing:.14em;text-transform:uppercase;cursor:pointer;text-decoration:none;display:inline-block}
+.btn.sec{background:transparent;color:#5b461d}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;background:#fff;border:1px solid rgba(166,127,52,.35);border-radius:18px;padding:7px 8px 7px 14px;font-size:14px}
+.chip button{background:none;border:0;cursor:pointer;font-size:16px;color:#a5281b;padding:0 4px}
+.sugg{background:#fff;border:1px solid rgba(166,127,52,.3);border-top:0;max-height:240px;overflow:auto}
+.sugg div{padding:10px 12px;cursor:pointer;font-size:14px;border-top:1px solid #f0e6d2}.sugg div:hover{background:#faf5ea}
+.hint{font-size:13px;color:#6b5c44;line-height:1.5;margin-top:8px}
+.zone{display:flex;align-items:center;gap:8px;font-size:14px;padding:5px 0}.dot{width:12px;height:12px;border-radius:50%}
+.st2{font-size:13px;margin-top:8px}.err{color:#a5281b}
+</style>
+</head>
+<body>
+<header class="header">
+  <a class="logo" href="dashboard.html"><div class="logo-main">IMMONOVA</div><div class="logo-sub">AGENTE · ZONE DI COMPETENZA</div></a>
+  <div><a class="hb" href="richieste-valutazione.html">Richieste valutazione</a> <a class="hb" href="dashboard.html">← Dashboard</a></div>
+</header>
+<div class="container">
+  <div class="kicker">Agente</div>
+  <div class="title">Zone di competenza</div>
+  <div class="subtitle">Quando un proprietario chiede una valutazione con "Valuta il tuo immobile", la richiesta arriva ai collaboratori competenti per il comune dell'immobile. Le competenze le assegna solo il titolare. Se nessuno è competente, la richiesta arriva al titolare.</div>
+
+  <div class="card" id="userBox" style="display:none">
+    <div class="st">Collaboratore</div>
+    <select id="user"></select>
+    <div class="hint">Come titolare puoi impostare le competenze di tutti.</div>
+  </div>
+
+  <div class="card">
+    <div class="st">Comuni di competenza</div>
+    <div id="addBox" style="display:none"><label for="q">Aggiungi un comune</label>
+    <div class="row"><input id="q" placeholder="Scrivi il nome del comune (es. Gallipoli)" autocomplete="off"></div>
+    <div class="sugg" id="sugg"></div></div>
+    <div class="hint" id="roHint" style="display:none">Questi sono i comuni che ti ha assegnato il titolare: le richieste di valutazione di questi comuni arrivano a te.</div>
+    <div class="chips" id="chips"></div>
+    <div class="st2" id="st"></div>
+  </div>
+
+
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="../js/config.js"></script>
+<script>
+const client = window.supabaseClient;
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+let me = null, uid = null, timer = null, OWNER = false;
+
+async function load(){
+  const c = await client.from("immonova_user_competence").select("*").eq("user_id", uid).order("comune");
+  if(c.error){ $("st").innerHTML = '<span class="err">Sezione non attiva: esegui lo script 3-valutatore-pubblico.sql.</span>'; return; }
+  $("chips").innerHTML = (c.data || []).map(x => '<span class="chip">' + esc(x.comune) + (x.provincia ? ' <small style="color:#7a6a45">(' + esc(x.provincia) + ')</small>' : '') + (OWNER ? '<button title="Rimuovi" data-del="' + x.id + '">×</button>' : '') + '</span>').join("") || '<span class="hint">Nessun comune ancora.</span>';
+  $("chips").querySelectorAll("[data-del]").forEach(b => b.onclick = async () => { await client.from("immonova_user_competence").delete().eq("id", b.dataset.del); load(); });
+}
+$("q").oninput = () => {
+  clearTimeout(timer);
+  const q = $("q").value.trim(); if(q.length < 2){ $("sugg").innerHTML = ""; return; }
+  timer = setTimeout(async () => {
+    try{
+      const j = await (await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=it&limit=8&accept-language=it&featureType=settlement&q=" + encodeURIComponent(q))).json();
+      const seen = new Set(), out = [];
+      (j || []).forEach(r => { const a = r.address || {}; const c = a.city || a.town || a.village || a.municipality; if(!c) return;
+        const p = (a.county || a.province || "").replace(/^Provincia (di |del |dell'|della )?/i, ""); const k = (c + "|" + p).toLowerCase(); if(seen.has(k)) return; seen.add(k); out.push({ c, p, r:a.state || "" }); });
+      $("sugg").innerHTML = out.map((o, i) => '<div data-i="' + i + '"><b>' + esc(o.c) + '</b> <span style="color:#7a6a45">' + esc([o.p, o.r].filter(Boolean).join(", ")) + '</span></div>').join("") || '<div style="cursor:default;color:#7a6a45">Nessun comune trovato</div>';
+      $("sugg").querySelectorAll("[data-i]").forEach(d => d.onclick = async () => {
+        const o = out[+d.dataset.i]; $("sugg").innerHTML = ""; $("q").value = "";
+        const r = await client.from("immonova_user_competence").insert({ user_id:uid, comune:o.c, provincia:o.p || null });
+        $("st").innerHTML = r.error ? '<span class="err">' + esc(/duplicate|unique/i.test(r.error.message) ? "Comune già presente." : r.error.message) + '</span>' : "";
+        load();
+      });
+    }catch(e){ $("sugg").innerHTML = '<div style="color:#a5281b">Ricerca non disponibile, riprova.</div>'; }
+  }, 350);
+};
+(async () => {
+  const { data:{ session } } = await client.auth.getSession();
+  if(!session){ location.href = "login.html"; return; }
+  me = session.user; uid = me.id;
+  const p = await client.from("profiles").select("is_platform_owner").eq("id", me.id).maybeSingle();
+  if(p.data && p.data.is_platform_owner){
+    const all = await client.from("profiles").select("id,full_name,email").order("full_name");
+    $("user").innerHTML = (all.data || []).map(u => '<option value="' + u.id + '"' + (u.id === me.id ? ' selected' : '') + '>' + esc(u.full_name || u.email) + '</option>').join("");
+    $("user").onchange = () => { uid = $("user").value; load(); };
+    $("userBox").style.display = ""; $("addBox").style.display = ""; OWNER = true;
+  } else $("roHint").style.display = "";
+  load();
+})();
+</script>
+</body>
+</html>
