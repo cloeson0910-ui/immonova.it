@@ -10,8 +10,8 @@
 *{box-sizing:border-box}
 body{margin:0;background:#f4ecdf;font-family:"Avenir Next","Helvetica Neue",Arial,sans-serif;color:#46371a;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .page{max-width:780px;margin:20px auto;background:#fff;border:1px solid #e3d6b8;padding:40px 44px}
-.head{text-align:center;border-bottom:1px solid #eee2c8;padding-bottom:20px;margin-bottom:24px}
-.logo{letter-spacing:.35em;font-size:24px;font-weight:600;color:#a67f34}.tag{font-size:10px;letter-spacing:.2em;color:#8f7643;margin-top:6px}
+.head{border-bottom:1px solid #eee2c8;padding-bottom:18px;margin-bottom:24px}
+.ilogo{width:170px;height:auto;display:block}.end{display:flex;justify-content:flex-end;margin-top:26px}.end .ilogo{width:130px}
 h1{font-weight:300;color:#5b461d;font-size:28px;margin:0 0 4px}
 .muted{color:#7a6a45;font-size:14px}
 .val{background:#faf5ea;border:1px solid #e3d6b8;text-align:center;padding:22px;margin:22px 0}
@@ -31,6 +31,8 @@ table{width:100%;border-collapse:collapse;font-size:15px}td{padding:9px 6px;bord
 const FN = "https://bpzzmitmbavcmcasswbu.supabase.co/functions/v1/immonova-public-valuation";
 const ANON = "sb_publishable_YySRrYs6VqiGLmP9958PjA_dUM6MDU8";
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const LOGO = id => '<svg class="ilogo" viewBox="20 10 1010 115" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="IMMONOVA"><defs><linearGradient id="' + id + '" x1="0%" y1="0%" x2="100%" y2="0%"><stop offset="0%" stop-color="#8f6f2c"/><stop offset="42%" stop-color="#c79c43"/><stop offset="58%" stop-color="#f1d27a"/><stop offset="100%" stop-color="#a77d31"/></linearGradient></defs><rect fill="url(#' + id + ')" x="35" y="20" width="5" height="95" rx="2.5"/><g fill="none" stroke="url(#' + id + ')" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M105 115 L105 20 L155 115 L205 20 L205 115"/><path d="M265 115 L265 20 L315 115 L365 20 L365 115"/><ellipse cx="465" cy="67.5" rx="48" ry="48"/><path d="M555 115 L555 20 L635 115 L635 20"/><ellipse cx="735" cy="67.5" rx="48" ry="48"/><path d="M810 20 L860 115 L910 20"/><path d="M915 115 L965 20 L1015 115"/></g></svg>';
+function catRow(c){ if(!c) return ""; const p = [c.categoria && "cat. " + c.categoria, c.foglio && "foglio " + c.foglio, c.particella && "part. " + c.particella, c.sub && "sub " + c.sub, c.superficie && c.superficie + " m² catastali", c.rendita && "rendita € " + c.rendita].filter(Boolean); return p.length ? '<tr><td>Dati catastali</td><td>' + esc(p.join(" · ")) + '</td></tr>' : ""; }
 const eur = n => "€ " + Math.round(n).toLocaleString("it-IT");
 (async () => {
   const q = new URLSearchParams(location.search);
@@ -41,16 +43,16 @@ const eur = n => "€ " + Math.round(n).toLocaleString("it-IT");
     if(r.ascensore) dot.unshift("Ascensore");
     document.title = "Valutazione – " + r.address + " | IMMONOVA";
     document.getElementById("doc").innerHTML =
-      '<div class="head"><div class="logo">IMMONOVA</div><div class="tag">OFF MARKET · CONSULTING</div></div>' +
+      '<div class="head">' + LOGO("lgA") + '</div>' +
       '<h1>Valutazione indicativa</h1><div class="muted">Richiesta da ' + esc(r.full_name) + ' il ' + new Date(r.created_at).toLocaleDateString("it-IT") + '</div>' +
       (r.estimate_min ? '<div class="val"><span class="muted">Valore di mercato stimato</span><b>' + eur(r.estimate_min) + ' – ' + eur(r.estimate_max) + '</b><span class="muted">circa ' + eur(r.estimate_sqm) + ' al m²</span></div>'
         : '<div class="val"><b style="font-size:22px">Stima in preparazione</b><span class="muted">Un consulente IMMONOVA della zona ti contatterà con la valutazione.</span></div>') +
       '<table><tr><td>Indirizzo</td><td><b>' + esc(r.address) + '</b></td></tr><tr><td>Tipologia</td><td>' + esc(r.tipologia || "—") + '</td></tr>' +
-      '<tr><td>Superficie</td><td>' + esc(r.mq) + ' m²</td></tr><tr><td>Stato</td><td>' + esc(r.stato || "—") + '</td></tr>' +
+      '<tr><td>Superficie</td><td>' + esc(r.mq) + ' m²</td></tr>' + (ex.garage_mq ? '<tr><td>Garage / box</td><td>' + esc(ex.garage_mq) + ' m²</td></tr>' : '') + (ex.giardino_mq ? '<tr><td>Giardino</td><td>' + esc(ex.giardino_mq) + ' m²</td></tr>' : '') + (r.commercial_sqm ? '<tr><td>Superficie commerciale</td><td>' + esc(r.commercial_sqm) + ' m²</td></tr>' : '') + catRow(ex.catasto) + '<tr><td>Stato</td><td>' + esc(r.stato || "—") + '</td></tr>' +
       (r.piano ? '<tr><td>Piano</td><td>' + esc(r.piano) + '</td></tr>' : '') + '<tr><td>Dotazioni</td><td>' + esc(dot.join(", ") || "—") + '</td></tr></table>' +
       ((r.comparables_list || []).length ? '<h3 style="font-weight:400;color:#a67f34;margin:22px 0 6px">Immobili in vendita nella zona usati per il confronto</h3><table>' + r.comparables_list.map(c => '<tr><td>' + esc(c.title || "Annuncio") + (c.source ? '<br><small>' + esc(c.source) + '</small>' : '') + '</td><td>' + (c.size_sqm ? esc(c.size_sqm) + ' m² · ' : '') + eur(c.price) + '<br><small>' + eur(c.price_per_sqm) + '/m²</small></td></tr>').join("") + '</table>' : '') +
       (r.market_note ? '<p style="margin-top:14px">' + esc(r.market_note) + '</p>' : '') +
-      '<p class="disc">' + (r.estimate_basis ? esc(r.estimate_basis) + ' ' : '') + 'Questa è una stima automatica e indicativa, non una perizia: non tiene conto di caratteristiche che si possono verificare solo con un sopralluogo (esposizione, finiture, stato degli impianti, situazione urbanistica e catastale). Per una valutazione precisa, gratuita e senza impegno, un consulente IMMONOVA della tua zona ti contatterà.<br><br>IMMONOVA S.R.L. · immonova-consulting.it</p>';
+      '<p class="disc">' + (r.estimate_basis ? esc(r.estimate_basis) + ' ' : '') + 'Questa è una stima automatica e indicativa, non una perizia: non tiene conto di caratteristiche che si possono verificare solo con un sopralluogo (esposizione, finiture, stato degli impianti, situazione urbanistica e catastale). Per una valutazione precisa, gratuita e senza impegno, un consulente IMMONOVA della tua zona ti contatterà.</p><div class="end">' + LOGO("lgB") + '</div>';
   }catch(e){ document.getElementById("doc").innerHTML = '<p>' + esc(e.message) + '</p>'; }
 })();
 </script>
