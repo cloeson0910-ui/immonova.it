@@ -11,7 +11,7 @@
   if(/[?&]desk=1/.test(location.search)) return;
   if(page === "collaboratore.html" || (inAdmin && page === "dashboard.html")){ location.replace(home); return; }
   if(!inAdmin || page === "app.html" || page === "login.html" || page === "set-password.html") return;
-  var css = "header,.header,body>nav,.navbar,.topbar,.top-nav,.admin-nav,#navBtn,.nav-dropdown,.hright,.install-banner{display:none!important}" +
+  var css = "header,.header,body>nav,.navbar,.top-nav,.admin-nav,#navBtn,.nav-dropdown,.hright,.install-banner{display:none!important}" +
     "body{padding-top:calc(52px + env(safe-area-inset-top))!important}" +
     "#immonova-appbar{position:fixed;left:0;right:0;top:0;z-index:99999;height:calc(52px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 6px 0;display:flex;align-items:center;gap:6px;background:#f6f1e6;border-bottom:1px solid #e3d6b8;font-family:-apple-system,'Helvetica Neue',Arial,sans-serif}" +
     "#immonova-appbar a,#immonova-appbar button{background:none;border:0;color:#a67f34;font-size:26px;line-height:1;padding:8px 10px;text-decoration:none;cursor:pointer}" +
