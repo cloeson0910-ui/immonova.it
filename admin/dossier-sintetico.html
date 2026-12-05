@@ -275,7 +275,7 @@ var UI_STRINGS = {
   pic_habitability:"Agibilità"
 };
 
-function i18nCacheKey(lang){ return "immonova_i18n_dossier_sintetico_" + lang + "_v1"; }
+function i18nCacheKey(lang){ return "immonova_i18n_dossier_sintetico_" + lang + "_v2"; }
 function protectPlaceholders(text){
   var tokens = [];
   var protectedText = String(text).replace(/\{[a-zA-Z0-9_]+\}/g, function(m){ tokens.push(m); return "§" + (tokens.length-1) + "§"; });
@@ -342,7 +342,8 @@ async function loadTranslatedStrings(lang){
   var texts = keys.map(function(k){ return UI_STRINGS[k]; });
   var translated = await translateTextsSafe(lang, keys, texts, UI_STRINGS,
     "IMMONOVA luxury real estate — synthetic/summary investment dossier (cover, key property data, feature icons, full description) delivered to an international investor.");
-  try{ localStorage.setItem(cacheKey, JSON.stringify(translated)); }catch(e){}
+  // salva in cache solo se la traduzione è riuscita davvero (non il testo italiano di riserva)
+  if(keys.some(function(k){ return translated[k] && translated[k] !== UI_STRINGS[k]; })){ try{ localStorage.setItem(cacheKey, JSON.stringify(translated)); }catch(e){} }
   return translated;
 }
 function renderTranslatedStaticText(){
@@ -361,7 +362,7 @@ var translatedNarrative = {};
    qualunque modifica ai dati invalida da sola la cache, senza bisogno di svuotarla a mano. */
 function narrativeCacheKey(lang){
   var version = clean(opportunity&&opportunity.updated_at) || "na";
-  return "immonova_i18n_narrative_dossier_sintetico_" + lang + "_" + (opportunityId||"na") + "_" + version + "_v2";
+  return "immonova_i18n_narrative_dossier_sintetico_" + lang + "_" + (opportunityId||"na") + "_" + version + "_v3";
 }
 async function loadNarrativeTranslations(){
   translatedNarrative = {};
@@ -386,7 +387,7 @@ async function loadNarrativeTranslations(){
   var texts = present.map(function(f){ return clean(o[f]); });
   translatedNarrative = await translateTextsSafe(CURRENT_LANG, present, texts, fallbackByKey,
     "IMMONOVA luxury real estate investment dossier — editorial text describing a specific property proposal for an international investor.");
-  try{ localStorage.setItem(cacheKey, JSON.stringify(translatedNarrative)); }catch(e){}
+  if(present.some(function(f){ return translatedNarrative[f] && translatedNarrative[f] !== fallbackByKey[f]; })){ try{ localStorage.setItem(cacheKey, JSON.stringify(translatedNarrative)); }catch(e){} }
 }
 function narrativeField(name){
   var o = opportunity || {};
