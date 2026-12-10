@@ -371,9 +371,16 @@ const OR_URL='https://cspzkofhgfrnkhjpfazb.supabase.co/functions/v1/esame-mediat
 const OR_MAT=[["Disciplina del mediatore","legge 39/1989, D.Lgs. 59/2010, artt. 1754-1765 c.c., iscrizione al REA, requisiti, incompatibilità, provvigione, obblighi, polizza, antiriciclaggio"],["Diritti reali","proprietà, modi di acquisto, comunione, superficie, usufrutto, uso, abitazione, servitù, possesso e usucapione"],["Obbligazioni e contratti","obbligazioni, contratto in generale, mandato, mediazione, compravendita, preliminare e caparre, locazione di immobili e aziende, ipoteca"],["Tributario immobiliare","imposte di registro, IVA, ipotecaria e catastale, prima casa, plusvalenze, IMU, cedolare secca, obblighi fiscali del mediatore"],["Estimo","criteri e procedimenti di stima, valore di mercato, di costo, di trasformazione, complementare, capitalizzazione dei redditi"],["Trascrizione e pubblici registri","trascrizione, iscrizione e annotazione, conservatoria, effetti e priorità, visure"],["Catasto","catasto terreni e fabbricati, categorie e classi, rendita, visure e planimetrie, conformità catastale"],["Urbanistica e titoli edilizi","piani regolatori, permesso di costruire, SCIA, CILA, agibilità, abusi e sanatorie"],["Comunione e condominio","parti comuni, assemblea e maggioranze, amministratore, regolamento, tabelle millesimali"],["Mutui e credito fondiario","credito fondiario ed edilizio, mutuo ipotecario, surroga, portabilità, finanziamenti e incentivi"],["Mercato immobiliare e usi","mercato immobiliare urbano e agrario, prezzi correnti, quotazioni OMI, usi e consuetudini raccolti dalla Camera di Commercio"]];
 const OR_LIV=['Base','Esame','Commissario severo'];
 let OR={mat:null,liv:1,cur:null,sess:[],rec:null,base:''};
-async function orCall(azione,body){let r;try{r=await fetch(OR_URL,{method:'POST',headers:{'Content-Type':'application/json','x-esame-key':'esame-mediatore-v1'},body:JSON.stringify({azione,...body})})}catch(e){throw new Error('Nessuna connessione, riprova.')}
+async function orCall(azione,body){let r;try{r=await fetch(OR_URL,{method:'POST',headers:{'Content-Type':'application/json','x-esame-key':'immonova-sito-v1'},body:JSON.stringify({azione,...body})})}catch(e){throw new Error('Nessuna connessione, riprova.')}
   const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||'Commissione non raggiungibile, riprova.');return j}
-function orSpeak(t){return new Promise(res=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';const v=speechSynthesis.getVoices().find(x=>/^it/i.test(x.lang));if(v)u.voice=v;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+let orAudio=null;
+function orVoceLocale(t){return new Promise(res=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';u.rate=0.88;u.pitch=0.95;const vs=speechSynthesis.getVoices().filter(x=>/^it/i.test(x.lang));const v=vs.find(x=>/natural|neural|premium|enhanced|google/i.test(x.name))||vs[0];if(v)u.voice=v;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+async function orSpeak(t){
+  if(!t)return;try{speechSynthesis.cancel()}catch(e){}if(orAudio){orAudio.pause();orAudio=null}
+  try{const r=await orCall('voce',{testo:t});const a=new Audio('data:audio/mpeg;base64,'+r.audio);orAudio=a;
+    await new Promise(res=>{a.onended=res;a.onerror=res;a.play().catch(res)});orAudio=null;return}
+  catch(e){return orVoceLocale(t)}
+}
 function orale(){
   try{speechSynthesis.cancel()}catch(e){}
   const reg=store.get('orali',[]);
@@ -430,6 +437,7 @@ function orView(st,msg,es){
   window.scrollTo(0,0);
 }
 function orMic(){
+  if(orAudio){orAudio.pause();orAudio=null}
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const lab=document.getElementById('oml'),btn=document.getElementById('omic'),ta=document.getElementById('oans');
   if(!SR){lab.textContent='Microfono non supportato da questo browser: scrivi la risposta';ta.focus();return}
   if(OR.rec){OR.rec.stop();return}
@@ -453,6 +461,7 @@ async function orEval(salta){
   }catch(e){OR.base=a;orView('ask');alert(e.message)}
 }
 function orEnd(){
+  if(orAudio){orAudio.pause();orAudio=null}
   if(OR.rec){try{OR.rec.stop()}catch(e){}}
   const s=OR.sess;if(!s.length){orale();return}
   const m=s.reduce((a,x)=>a+x.voto,0)/s.length;const deb=[...new Set(s.filter(x=>x.voto<6).map(x=>x.materia))];
