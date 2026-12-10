@@ -92,6 +92,10 @@ button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .lerr{color:var(--err);font-weight:600;min-height:22px}
 @media(max-width:600px){.sheet{grid-template-columns:repeat(6,minmax(0,1fr))}.scores{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.scores .score:last-child{grid-column:1/-1}.stats{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.fade{animation:f .25s ease}@keyframes f{from{opacity:0;transform:translateY(6px)}}}
+.mic{width:92px;height:92px;border-radius:50%;border:0;background:var(--err);color:#fff;font-size:34px;display:grid;place-items:center}
+.mic.on{box-shadow:0 0 0 8px var(--err-bg)}
+.voto b{font:700 52px "Inter Tight",sans-serif}
+textarea.ans{width:100%;min-height:110px;font:16px/1.5 Inter,sans-serif;color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:12px;padding:12px;margin-top:12px}
 </style>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 </head>
@@ -155,6 +159,7 @@ function home(){
   app.innerHTML=`<div class="top"><div class="wrap fade">
     <div class="kick">Agente di affari in mediazione · prove scritte</div>
     <h1>Simulazione d'esame</h1>
+    <div class="row" style="margin-top:14px"><button class="btn" style="background:var(--brand-ink);color:var(--brand)" disabled>Prova scritta</button><button class="ghost" id="gor" style="color:var(--brand-ink);border-color:var(--brand-ink)">🎙 Prova orale</button></div>
     <p>Due prove da 30 domande estratte dalla banca dati ufficiale della Camera di Commercio di Roma, corrette con le soglie della Camera di Commercio di Lecce.</p>
   </div></div>
   <div class="wrap fade">
@@ -174,6 +179,7 @@ function home(){
     ${h.length?`<div class="card"><h3>Ultime simulazioni</h3><table class="hist"><tr><th>N.</th><th>Data</th><th>1ª</th><th>2ª</th><th>Media</th><th>Esito</th></tr>${h.slice(-8).reverse().map(r=>`<tr><td>${r.n||''}${r.rip?'↺':''}</td><td>${esc(r.d)}</td><td>${r.a}</td><td>${r.b}</td><td>${fmtV(r.m)}</td><td style="color:var(${r.pass?'--ok':'--err'})">${r.pass?'Ammesso':'Non ammesso'}</td></tr>`).join('')}</table><p style="font-size:13px;color:var(--mute);margin:8px 0 0">${passed} su ${h.length} superate</p></div>`:''}
     <p class="note">Domande, risposte e soluzioni: banca dati ufficiale dei quiz della CCIAA di Roma (versione del 22/01/2014), tutte le ${B.q.length} domande, con le risposte esatte indicate dal sito della Camera stessa. Le soglie di ammissione all'orale sono quelle del programma d'esame della Camera di Commercio di Lecce.</p>
   </div>`;
+  document.getElementById('gor').onclick=orale;
   const g0=document.getElementById('go');if(g0)g0.onclick=start;const rp=document.getElementById('rp');if(rp)rp.onclick=pickRepeat;const rs=document.getElementById('rs');if(rs)rs.onclick=()=>{if(!resumeF())home()};
 }
 
@@ -359,6 +365,102 @@ function loginView(msg){
     if(error){x.textContent='Email o password non corrette.';return}gate()};
 }
 function logoutBtn(){if(document.getElementById('lo'))return;const b=document.createElement('button');b.id='lo';b.className='ghost';b.textContent='Esci';b.style.cssText='min-height:28px;padding:2px 10px;margin-left:10px;color:#e9d9a8;border-color:#5a4c25;font-size:12px';b.onclick=async()=>{await sb.auth.signOut();b.remove();loginView()};document.getElementById('strip').appendChild(b)}
+
+/* ===== PROVA ORALE VOCALE: domanda letta ad alta voce, risposta al microfono, voto in decimi e approfondimento ===== */
+const OR_URL='https://cspzkofhgfrnkhjpfazb.supabase.co/functions/v1/esame-mediatore-orale';
+const OR_MAT=[["Disciplina del mediatore","legge 39/1989, D.Lgs. 59/2010, artt. 1754-1765 c.c., iscrizione al REA, requisiti, incompatibilità, provvigione, obblighi, polizza, antiriciclaggio"],["Diritti reali","proprietà, modi di acquisto, comunione, superficie, usufrutto, uso, abitazione, servitù, possesso e usucapione"],["Obbligazioni e contratti","obbligazioni, contratto in generale, mandato, mediazione, compravendita, preliminare e caparre, locazione di immobili e aziende, ipoteca"],["Tributario immobiliare","imposte di registro, IVA, ipotecaria e catastale, prima casa, plusvalenze, IMU, cedolare secca, obblighi fiscali del mediatore"],["Estimo","criteri e procedimenti di stima, valore di mercato, di costo, di trasformazione, complementare, capitalizzazione dei redditi"],["Trascrizione e pubblici registri","trascrizione, iscrizione e annotazione, conservatoria, effetti e priorità, visure"],["Catasto","catasto terreni e fabbricati, categorie e classi, rendita, visure e planimetrie, conformità catastale"],["Urbanistica e titoli edilizi","piani regolatori, permesso di costruire, SCIA, CILA, agibilità, abusi e sanatorie"],["Comunione e condominio","parti comuni, assemblea e maggioranze, amministratore, regolamento, tabelle millesimali"],["Mutui e credito fondiario","credito fondiario ed edilizio, mutuo ipotecario, surroga, portabilità, finanziamenti e incentivi"],["Mercato immobiliare e usi","mercato immobiliare urbano e agrario, prezzi correnti, quotazioni OMI, usi e consuetudini raccolti dalla Camera di Commercio"]];
+const OR_LIV=['Base','Esame','Commissario severo'];
+let OR={mat:null,liv:1,cur:null,sess:[],rec:null,base:''};
+async function orCall(azione,body){let r;try{r=await fetch(OR_URL,{method:'POST',headers:{'Content-Type':'application/json','x-esame-key':'esame-mediatore-v1'},body:JSON.stringify({azione,...body})})}catch(e){throw new Error('Nessuna connessione, riprova.')}
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&j.message)||'Commissione non raggiungibile, riprova.');return j}
+function orSpeak(t){return new Promise(res=>{try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';const v=speechSynthesis.getVoices().find(x=>/^it/i.test(x.lang));if(v)u.voice=v;u.onend=res;u.onerror=res;speechSynthesis.speak(u)}catch(e){res()}})}
+function orale(){
+  try{speechSynthesis.cancel()}catch(e){}
+  const reg=store.get('orali',[]);
+  const med=m=>{const r=reg.filter(x=>x.materia===m);return r.length?r.reduce((a,x)=>a+x.voto,0)/r.length:null};
+  app.innerHTML=`<div class="top"><div class="wrap fade"><div class="kick">Agente di affari in mediazione · prova orale</div><h1>Interrogazione a voce</h1>
+    <p>La commissione legge la domanda ad alta voce, tu rispondi al microfono. Voto in decimi, correzione e domanda di approfondimento. Si supera con almeno 6/10.</p>
+    <div class="row" style="margin-top:14px"><button class="ghost" id="gsc" style="color:var(--brand-ink);border-color:var(--brand-ink)">Prova scritta</button><button class="btn" style="background:var(--brand-ink);color:var(--brand)" disabled>🎙 Prova orale</button></div></div></div>
+  <div class="wrap fade">
+    <div class="card" style="margin-top:0"><h3>Livello di difficoltà</h3><div class="row" style="margin-top:10px">${OR_LIV.map((l,k)=>`<button class="${OR.liv===k?'btn':'ghost'}" data-lv="${k}">${k+1} · ${l}</button>`).join('')}</div></div>
+    <div class="card"><h3>Materia</h3><div class="opts" style="margin-top:10px">
+      <button class="opt ${OR.mat===null?'sel':''}" data-mt=""><span class="b">★</span><span>Interrogazione completa, tutte le materie</span></button>
+      ${OR_MAT.map((m,k)=>{const v=med(m[0]);return `<button class="opt ${OR.mat===k?'sel':''}" data-mt="${k}"><span class="b">${k+1}</span><span>${esc(m[0])}${v!==null?` <b style="float:right;color:${v>=6?'var(--ok)':'var(--err)'}">${fmtV(v)}</b>`:''}</span></button>`}).join('')}
+    </div></div>
+    <div class="row" style="margin-top:18px"><button class="btn" id="ost">Inizia l'interrogazione</button></div>
+    ${reg.length?`<div class="card"><h3>Registro orale</h3><p style="margin:6px 0 0">Media ${fmtV(reg.reduce((a,x)=>a+x.voto,0)/reg.length)} su ${reg.length} risposte</p></div>`:''}
+    <p class="note">Domande e correzioni sono preparate dall'IA sul programma ufficiale della prova orale (materie degli scritti più mercato immobiliare urbano e agrario, prezzi e usi). Sui riferimenti di legge fai fede al manuale. Il microfono funziona su Chrome, Edge e Safari recenti; altrimenti scrivi la risposta.</p>
+  </div>`;
+  app.querySelectorAll('[data-lv]').forEach(b=>b.onclick=()=>{OR.liv=+b.dataset.lv;orale()});
+  app.querySelectorAll('[data-mt]').forEach(b=>b.onclick=()=>{OR.mat=b.dataset.mt===''?null:+b.dataset.mt;orale()});
+  document.getElementById('gsc').onclick=home;
+  document.getElementById('ost').onclick=()=>{OR.sess=[];orNext()};
+  window.scrollTo(0,0);
+}
+function orMat(){if(OR.mat!==null)return OR_MAT[OR.mat];const u=OR.sess.map(x=>x.materia);const l=OR_MAT.filter(m=>!u.includes(m[0]));const p=l.length?l:OR_MAT;return p[Math.floor(Math.random()*p.length)]}
+async function orNext(){
+  const m=orMat();orView('wait','La commissione prepara la domanda…');
+  try{const r=await orCall('domanda',{materia:m[0],descrizione:m[1],livello:OR.liv,gia:OR.sess.map(x=>x.domanda)});OR.cur={materia:m[0],domanda:r.domanda,tipo:'nuova'};orView('ask');orSpeak(r.domanda)}
+  catch(e){orView('err',e.message)}
+}
+function orView(st,msg,es){
+  const c=OR.cur;
+  app.innerHTML=`<div class="wrap fade">
+    <div class="meta" style="margin-top:0"><span class="topic">${c&&st!=='wait'?esc(c.materia)+(c.tipo==='approfondimento'?' · approfondimento':''):'Commissione'}</span><span>Livello ${OR.liv+1} · ${OR.sess.length} risposte</span></div>
+    <div class="q">${st==='wait'||st==='err'?`<span style="color:var(--mute)">${esc(msg)}</span>`:esc(c?c.domanda:'')}</div>
+    ${st==='ask'?`<button class="ghost" id="orip">🔊 Ripeti la domanda</button>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:18px"><button class="mic" id="omic" aria-label="Rispondi a voce">🎙</button><b id="oml">Tocca e rispondi a voce</b></div>
+      <textarea class="ans" id="oans" placeholder="La risposta compare qui mentre parli. Puoi anche scriverla o correggerla.">${esc(OR.base)}</textarea>
+      <div class="nav"><button class="ghost" id="oskip">Non lo so, passa</button><button class="btn" id="osend">Consegna la risposta</button></div>`:''}
+    ${st==='eval'?`<p style="color:var(--mute)">La commissione valuta la risposta…</p>`:''}
+    ${es?`<div class="card"><div class="voto"><b style="color:${es.voto>=6?'var(--ok)':'var(--err)'}">${es.voto}</b> /10 ${es.voto>=6?'sufficiente':'insufficiente'}</div>
+      <h3 style="margin-top:10px">Cosa va bene</h3><p>${esc(es.giusto||'—')}</p><h3>Cosa manca o è sbagliato</h3><p>${esc(es.mancante||'—')}</p><h3>Risposta da ripassare</h3><p>${esc(es.modello||'')}</p>
+      ${st==='done'?`<div class="nav"><span></span><button class="btn" id="onext">Prossima domanda</button></div>`:''}</div>`:''}
+    ${st==='err'?`<div class="nav"><span></span><button class="btn" id="onext">Riprova</button></div>`:''}
+    <div class="row" style="margin-top:22px"><button class="ghost" id="oend">Chiudi e dammi il voto</button></div>
+  </div>`;
+  const $=id=>document.getElementById(id);
+  if($('orip'))$('orip').onclick=()=>orSpeak(c.domanda);
+  if($('omic'))$('omic').onclick=orMic;
+  if($('oans'))$('oans').oninput=e=>{OR.base=e.target.value};
+  if($('osend'))$('osend').onclick=()=>orEval(false);
+  if($('oskip'))$('oskip').onclick=()=>orEval(true);
+  if($('onext'))$('onext').onclick=orNext;
+  $('oend').onclick=orEnd;
+  window.scrollTo(0,0);
+}
+function orMic(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;const lab=document.getElementById('oml'),btn=document.getElementById('omic'),ta=document.getElementById('oans');
+  if(!SR){lab.textContent='Microfono non supportato da questo browser: scrivi la risposta';ta.focus();return}
+  if(OR.rec){OR.rec.stop();return}
+  try{speechSynthesis.cancel()}catch(e){}
+  const r=new SR();r.lang='it-IT';r.continuous=true;r.interimResults=true;OR.base=ta.value.trim();
+  r.onresult=e=>{let fin='',tmp='';for(let i=e.resultIndex;i<e.results.length;i++){const t=e.results[i][0].transcript;if(e.results[i].isFinal)fin+=t;else tmp+=t}
+    if(fin)OR.base=(OR.base+' '+fin).trim();ta.value=(OR.base+' '+tmp).trim()};
+  r.onend=()=>{OR.rec=null;btn.classList.remove('on');lab.textContent='Tocca e rispondi a voce'};
+  r.onerror=e=>{if(e.error==='not-allowed')lab.textContent='Microfono negato: scrivi la risposta'};
+  OR.rec=r;r.start();btn.classList.add('on');lab.textContent='Ti ascolto… tocca per finire';
+}
+async function orEval(salta){
+  const c=OR.cur;if(!c)return;const ta=document.getElementById('oans');const a=salta?'(Il candidato non sa rispondere)':(ta?ta.value.trim():'');
+  if(!a){ta&&ta.focus();return}
+  if(OR.rec){try{OR.rec.stop()}catch(e){}}
+  const ap=c.tipo!=='approfondimento'&&!salta;orView('eval');
+  try{const r=await orCall('valuta',{materia:c.materia,domanda:c.domanda,risposta:a,livello:OR.liv,approfondisci:ap});
+    const rec={t:Date.now(),materia:c.materia,domanda:c.domanda,voto:r.voto,liv:OR.liv};const reg=store.get('orali',[]);reg.push(rec);store.set('orali',reg.slice(-500));OR.sess.push(rec);OR.base='';
+    if(r.approfondimento){OR.cur={materia:c.materia,domanda:r.approfondimento,tipo:'approfondimento'};orView('ask',null,r);await orSpeak(r.parlato);orSpeak(OR.cur.domanda)}
+    else{orView('done',null,r);orSpeak(r.parlato)}
+  }catch(e){OR.base=a;orView('ask');alert(e.message)}
+}
+function orEnd(){
+  if(OR.rec){try{OR.rec.stop()}catch(e){}}
+  const s=OR.sess;if(!s.length){orale();return}
+  const m=s.reduce((a,x)=>a+x.voto,0)/s.length;const deb=[...new Set(s.filter(x=>x.voto<6).map(x=>x.materia))];
+  const t=`Interrogazione conclusa. Media ${fmtV(m)} su 10: ${m>=6?'prova orale superata':'prova orale non superata'}.${deb.length?' Da ripassare: '+deb.join(', ')+'.':''}`;
+  OR.sess=[];OR.cur=null;
+  app.innerHTML=`<div class="wrap fade"><div class="verdict ${m>=6?'pass':'fail'}"><b>${m>=6?'Prova orale superata':'Prova orale non superata'}</b>${esc(t)}</div><div class="row" style="margin-top:18px"><button class="btn" id="oagain">Nuova interrogazione</button><button class="ghost" id="ohome">Torna alla prova scritta</button></div></div>`;
+  document.getElementById('oagain').onclick=orale;document.getElementById('ohome').onclick=home;orSpeak(t);
+}
 async function gate(){
   const {data:{session}}=await sb.auth.getSession();
   if(!session)return loginView();
