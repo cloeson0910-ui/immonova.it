@@ -2153,6 +2153,12 @@ function renderRoomInventoryBlock(){
     +'<p class="info-text" style="margin-top:10px"><strong>'+escapeHTML(T.label_room_inventory_total)+':</strong> '+escapeHTML(String(total))+'</p></div>';
 }
 function renderAssetCharacteristicsPage(){
+  /* Paginazione corpi di fabbrica / unità catastali: la pagina del dossier ha
+     altezza fissa (210mm, overflow:hidden), quindi con molti corpi/edifici o
+     molte unità catastali la parte in eccesso veniva tagliata nel PDF.
+     Ora i riquadri vengono distribuiti su più pagine (stessa grafica, titolo
+     "continua"), senza mai perdere un corpo. Ritorna un array di pagine così
+     sommario e numerazione contano ogni pagina reale. */
   var o=opportunity||{};
   var rows=[];
   var internalSize=firstFiniteOpp(o.internal_size);
@@ -2169,11 +2175,77 @@ function renderAssetCharacteristicsPage(){
   if(constructionYear) rows.push([T.label_construction_year, formatMetricVal(constructionYear)]);
   if(energyClass && energyClass!=="Non disponibile") rows.push([T.label_energy_class, energyClass]);
   if(propertyCondition) rows.push([T.label_property_condition, propertyCondition]);
-  var roomInventoryBlock=renderRoomInventoryBlock();
-  if(!rows.length && !roomInventoryBlock) return "";
-  var cards = rows.map(function(r){return '<div class="metric-card"><div class="metric-label">'+escapeHTML(r[0])+'</div><div class="metric-value">'+escapeHTML(r[1])+'</div></div>';}).join("");
+  var contLabel=(T.label_continued||UI_STRINGS.label_continued||"continua");
+  var BUDGET=495, ROW_H=36, BOX_BASE=94, SUB_H=40, TOTAL_H=34;
+  var MAX_ROWS=Math.max(1,Math.floor((BUDGET-SUB_H-BOX_BASE-TOTAL_H)/ROW_H));
+  /* Sezione 1: composizione camere / corpi di fabbrica */
+  var buildings=(Array.isArray(o.room_inventory)?o.room_inventory:[]).filter(function(b){return b&&Array.isArray(b.roomTypes)&&b.roomTypes.length;});
+  var total=0;
+  var units=[];
+  buildings.forEach(function(b){
+    var rts=b.roomTypes||[];
+    for(var i=0;i<rts.length;i+=MAX_ROWS){
+      var part=rts.slice(i,i+MAX_ROWS);
+      var r=part.map(function(rt){
+        var hasCount=rt.count!==null&&rt.count!==undefined&&rt.count!=="";
+        if(hasCount) total+=Number(rt.count)||0;
+        var label=rt.type==="altro"&&rt.customLabel?rt.customLabel:roomTypeLabelReport(rt.type);
+        var valueText=hasCount?String(rt.count):(T.label_common_space||"presente");
+        return '<div class="cost-row"><span>'+escapeHTML(label)+'</span><strong>'+escapeHTML(valueText)+'</strong></div>';
+      }).join("");
+      units.push({sec:"rooms", h:BOX_BASE+ROW_H*part.length, html:'<div class="cost-box" style="margin-bottom:14px"><div class="cost-title">'+escapeHTML((b.name||"-")+(i>0?' ('+contLabel+')':''))+'</div>'+r+'</div>'});
+    }
+  });
+  var hasRooms=units.length>0;
+  /* Sezione 2: unità catastali (se la funzione esiste in questa pagina) */
+  var cadTitle=T.title_cadastral_data||"";
+  if(typeof renderCadastralUnitsBlock==="function"){
+    var cad=renderCadastralUnitsBlock()||"";
+    if(cad){
+      var parts=cad.split('<div class="cost-box"');
+      for(var k=1;k<parts.length;k++){
+        var boxHtml='<div class="cost-box"'+parts[k];
+        if(k===parts.length-1) boxHtml=boxHtml.replace(/<\/div>\s*$/,"");
+        var n=(boxHtml.match(/class="cost-row"/g)||[]).length;
+        units.push({sec:"cad", h:BOX_BASE+ROW_H*n, html:boxHtml});
+      }
+    }
+  }
+  if(!rows.length && !units.length) return [];
+  var cards=rows.map(function(r){return '<div class="metric-card"><div class="metric-label">'+escapeHTML(r[0])+'</div><div class="metric-value">'+escapeHTML(r[1])+'</div></div>';}).join("");
   var cardsBlock=rows.length?('<div class="metric-grid" style="grid-template-columns:repeat(3,1fr)">'+cards+'</div>'):'';
-  return '<article class="report-page"><div class="page-inner"><div class="section-kicker">'+escapeHTML(T.kicker_asset_characteristics)+'</div><h2 class="section-title">'+escapeHTML(T.title_asset_characteristics)+'</h2><div class="lux-rule"></div>'+cardsBlock+roomInventoryBlock+'</div></article>';
+  function pageHead(cont){
+    return '<div class="section-kicker">'+escapeHTML(T.kicker_asset_characteristics)+'</div><h2 class="section-title">'+escapeHTML(T.title_asset_characteristics)+(cont?' <span style="font-size:.5em;letter-spacing:.14em;opacity:.7">('+escapeHTML(contLabel)+')</span>':'')+'</h2><div class="lux-rule"></div>';
+  }
+  var pages=[];
+  if(cardsBlock) pages.push('<article class="report-page"><div class="page-inner">'+pageHead(false)+cardsBlock+'</div></article>');
+  if(!units.length) return pages;
+  var seenSec={};
+  var cur=null;
+  function secTitle(sec){ return sec==="rooms"?T.title_room_inventory:cadTitle; }
+  function openPage(){ cur={html:"", used:0, sec:null}; }
+  function closeSec(){ if(cur && cur.sec){ if(cur.sec==="rooms" && lastRoomsOnThisPage && roomsDone()) cur.html+='<p class="info-text" style="margin-top:10px"><strong>'+escapeHTML(T.label_room_inventory_total)+':</strong> '+escapeHTML(String(total))+'</p>'; cur.html+='</div>'; cur.sec=null; } }
+  var roomsLeft=units.filter(function(u){return u.sec==="rooms";}).length;
+  var lastRoomsOnThisPage=false;
+  function roomsDone(){ return roomsLeft===0; }
+  function closePage(){ closeSec(); pages.push('<article class="report-page"><div class="page-inner">'+pageHead(pages.length>0)+cur.html+'</div></article>'); cur=null; }
+  openPage();
+  units.forEach(function(u){
+    var needHead=cur.sec!==u.sec;
+    var extra=(u.sec==="rooms" && roomsLeft===1)?TOTAL_H:0;
+    var need=u.h+(needHead?SUB_H:0)+extra;
+    if(cur.used>0 && cur.used+need>BUDGET){ closePage(); openPage(); needHead=true; need=u.h+SUB_H+extra; }
+    if(needHead){
+      closeSec();
+      var cont=!!seenSec[u.sec];
+      cur.html+='<div style="margin-top:'+(cur.used>0?18:6)+'px"><h3 class="pop-comp-title">'+escapeHTML(secTitle(u.sec))+(cont?' ('+escapeHTML(contLabel)+')':'')+'</h3>';
+      cur.sec=u.sec; seenSec[u.sec]=true;
+    }
+    cur.html+=u.html; cur.used+=need;
+    if(u.sec==="rooms"){ roomsLeft--; lastRoomsOnThisPage=true; } else { lastRoomsOnThisPage=false; }
+  });
+  closePage();
+  return pages;
 }
 function renderMarketAndADRPage(){
   var mkt=renderRealEstatePage();
@@ -4448,12 +4520,12 @@ function renderBook(){
 
   var docPages = preparedDocumentPages;
   var renovationPages = renderRenovationBeforeAfterPages();
-  var characteristicsPage = renderAssetCharacteristicsPage();
+  var characteristicsPages = renderAssetCharacteristicsPage();
   var hasMedia = normalizeGallery(opportunity&&opportunity.gallery_images).length || clean(opportunity&&opportunity.cover_image) || docPages.length || renovationPages.length;
-  if(hasMedia || characteristicsPage){
+  if(hasMedia || characteristicsPages.length){
     renderAdPagesForPosition("before_property","after_property").forEach(function(p){ push(T.chapter_property, p.html, p.divider, true); });
     push(T.chapter_property, dividerPageHTML(T.divider_property_title,T.divider_property_kicker), true);
-    push(T.chapter_property, characteristicsPage);
+    characteristicsPages.forEach(function(p){ push(T.chapter_property, p); });
     renderMediaGalleryPage().forEach(function(p){ push(T.chapter_property, p); });
     renovationPages.forEach(function(p){ push(T.chapter_property, p); });
     docPages.forEach(function(p){ push(T.chapter_property, p); });
